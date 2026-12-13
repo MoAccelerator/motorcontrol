@@ -274,7 +274,14 @@ class EnclosureAssetsTest(unittest.TestCase):
         directory = "assets/nema17-thin-roof/"
         catalog = json.loads((ROOT / "dist" / directory / "catalog.json").read_text())
         links = Links((ROOT / "dist/assets.html").read_text()).urls
-        self.assertEqual({p["id"] for p in catalog["parts"]}, {"plain", "grid"})
+        # Thickness at a cell center and on a diagonal, including any rib.
+        thicknesses = {
+            "plain": (0.54, 0.54),
+            "grid": (0.54, 2.70),
+            "plain-2mm": (2.00, 2.00),
+            "grid-2mm": (2.00, 2.70),
+        }
+        self.assertCountEqual([p["id"] for p in catalog["parts"]], thicknesses.keys())
         self.assertEqual({url for url in links if url.startswith(directory)},
                          {directory + p["stl"] for p in catalog["parts"]})
         for part in catalog["parts"]:
@@ -288,8 +295,10 @@ class EnclosureAssetsTest(unittest.TestCase):
                     for x, hits in heights.items():
                         if face_crosses_xy([a, b, c], x, 0):
                             hits.add(round(a[2], 2))
-            self.assertEqual(heights[0], {0, 0.54})
-            self.assertEqual(heights[4.3 * math.sqrt(2)], {0, 2.70 if part["id"] == "grid" else 0.54})
+            roof, diagonal = thicknesses[part["id"]]
+            self.assertIn(f"{roof:g} mm roof", part["title"])
+            self.assertEqual(heights[0], {0, roof})
+            self.assertEqual(heights[4.3 * math.sqrt(2)], {0, diagonal})
 
     def test_legacy_nema17_enclosure_is_not_published(self):
         page = (ROOT / "dist/assets.html").read_text()
