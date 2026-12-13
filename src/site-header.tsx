@@ -49,6 +49,13 @@ export function SiteHeader({ page, onNavigate, firmwareAlert }: SiteHeaderProps)
               <rect x="2" y="4" width="16" height="12" rx="3" /><path className="navIconPlay" d="m8.5 7.5 4 2.5-4 2.5z" />
             </svg>
           </a>
+          <a
+            href="https://shop.tscircuit.com/products/nema17-motor-with-integrated-usb-controller-usb-pd-power"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Shop
+          </a>
           <details className="navGroup" name="motorcontrol-navigation">
             <summary>More</summary>
             <div className="navList">
@@ -60,14 +67,6 @@ export function SiteHeader({ page, onNavigate, firmwareAlert }: SiteHeaderProps)
             </div>
           </details>
         </div>
-        <a
-          className="buyMotors"
-          href="https://shop.tscircuit.com/products/nema17-motor-with-integrated-usb-controller-usb-pd-power"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Buy Motors
-        </a>
       </nav>
     </header>
   );
