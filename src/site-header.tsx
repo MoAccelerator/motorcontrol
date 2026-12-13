@@ -60,6 +60,14 @@ export function SiteHeader({ page, onNavigate, firmwareAlert }: SiteHeaderProps)
             </div>
           </details>
         </div>
+        <a
+          className="buyMotors"
+          href="https://shop.tscircuit.com/products/nema17-motor-with-integrated-usb-controller-usb-pd-power"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Buy Motors
+        </a>
       </nav>
     </header>
   );
