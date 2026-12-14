@@ -1,5 +1,6 @@
 export type EnclosurePart = {
-  id: "top" | "bottom" | "plain" | "grid" | "plain-2mm" | "grid-2mm";
+  id: "top" | "bottom" | "plain" | "grid" | "plain-2mm" | "grid-2mm"
+    | "top-clearance" | "bottom-20mm" | "bottom-20.15mm" | "gauge";
   title: string;
   stl: string;
   step?: string;
@@ -15,6 +16,7 @@ export type EnclosureCatalog<Pitch extends number | readonly [number, number] = 
   mounting_pitch_mm: Pitch;
   print_plate?: string;
   assembly_step?: string;
+  additional_print_plates?: readonly { title: string; file: string }[];
   parts: readonly EnclosurePart[];
   sha256: Record<string, string>;
 };
@@ -184,7 +186,97 @@ export const nema23EnclosureCatalog: EnclosureCatalog<readonly [number, number]>
   },
 };
 
+export const nema8EnclosureCatalog: EnclosureCatalog = {
+  revision: "r7",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "1.0.62",
+  footprint_mm: [23, 23],
+  mounting_pitch_mm: 15.4,
+  print_plate: "nema8-print-plate-r7.3mf",
+  additional_print_plates: [
+    {
+      title: "Cover and 20.00 mm carrier",
+      file: "nema8-print-plate-20.00mm-r7.3mf",
+    },
+    {
+      title: "Cover and 20.15 mm carrier",
+      file: "nema8-print-plate-20.15mm-r7.3mf",
+    },
+  ],
+  assembly_step: "nema8-enclosure-assembly-r7.step",
+  parts: [
+    {
+      id: "top",
+      title: "Flat cover · flush USB mouths",
+      stl: "nema8-cover-r7.stl",
+      step: "nema8-cover-r7.step",
+      notes: "Solid roof over the RGB LED. Check that your actual USB plugs seat fully.",
+      height_mm: 11.51,
+    },
+    {
+      id: "top-clearance",
+      title: "Flat cover · extra USB clearance",
+      stl: "nema8-cover-clearance-r7.stl",
+      step: "nema8-cover-clearance-r7.step",
+      notes: "Same flat outline, 0.66 mm lower. USB shells project 0.66 mm above the face.",
+      height_mm: 10.85,
+    },
+    {
+      id: "bottom",
+      title: "Carrier · 20.30 mm motor",
+      stl: "nema8-carrier-r7.stl",
+      step: "nema8-carrier-r7.step",
+      notes: "Measure the motor across the two grip faces. Nominal 0.12 mm deflection per side.",
+      height_mm: 11.3,
+    },
+    {
+      id: "bottom-20mm",
+      title: "Carrier · 20.00 mm motor",
+      stl: "nema8-carrier-20.00mm-r7.stl",
+      step: "nema8-carrier-20.00mm-r7.step",
+      notes: "For a measured 20.00 mm rear housing. Uses the same cover and screws.",
+      height_mm: 11.3,
+    },
+    {
+      id: "bottom-20.15mm",
+      title: "Carrier · 20.15 mm motor",
+      stl: "nema8-carrier-20.15mm-r7.stl",
+      step: "nema8-carrier-20.15mm-r7.step",
+      notes: "For a measured 20.15 mm rear housing. Uses the same cover and screws.",
+      height_mm: 11.3,
+    },
+    {
+      id: "gauge",
+      title: "USB and insert fit gauge",
+      stl: "nema8-fit-coupon-r7.stl",
+      step: "nema8-fit-coupon-r7.step",
+      notes: "Check both USB plugs on the unpowered board before printing the lid. Includes four insert and screw pilot sizes.",
+      height_mm: 7.46,
+      footprint_mm: [19.6, 21.349746],
+    },
+  ],
+  sha256: {
+    "nema8-carrier-20.00mm-r7.step": "1f10d0ff37a1fb3f7d98c27ccb65396c8da7b64dedf4dab579da281836d8c83c",
+    "nema8-carrier-20.00mm-r7.stl": "ab91ce6b3bfbae70371fee9bd8e7437c99e92effd6f68d8edb53dbca64ce432c",
+    "nema8-carrier-20.15mm-r7.step": "6a4449dcc9a3984e21fc9d935dae32636bced6fd13cf4cc00cf22e3966c93000",
+    "nema8-carrier-20.15mm-r7.stl": "17e7dedaaf90c983cdd94e73f6dfd176a49aa42821c600931cebd7646ba8c976",
+    "nema8-carrier-r7.step": "2729f28b08a23b1cf00a7ec6585f856e264074a733bdec2bf6222b0aab0ee22c",
+    "nema8-carrier-r7.stl": "64913d8f2d4bb4b4965a40f35777f055ac7035d90565fd29e7650655d8f24a34",
+    "nema8-cover-clearance-r7.step": "068a31849adc507071a421288eb4e79ab34fafbaed0237f972d0f838cb557de2",
+    "nema8-cover-clearance-r7.stl": "1d0b07823292794bf79498895c48cbdd2ec4e55b0ddb2a15e642bc1c052a43bd",
+    "nema8-cover-r7.step": "bb725343b87a87fadd066d8f49fb04ccad3b551a8a20de36e991a266151b122f",
+    "nema8-cover-r7.stl": "69894ba3fcc24c57ce0c8307b28b2473e9436719d718c1ca2f9cd5601da34d00",
+    "nema8-enclosure-assembly-r7.step": "0fc1dde409ae25ee905c1aa1de66b8700cec48e58018342e8ec094abeb88c08f",
+    "nema8-fit-coupon-r7.step": "8175b44ffbe8ca8fe504507ad0929282dcbc908b76d24e1d51f31579c2d8b44f",
+    "nema8-fit-coupon-r7.stl": "48d73e87162c78c4424dfc4277904647cecab2bcdfa5902dd623d41de2a6a8f0",
+    "nema8-print-plate-20.00mm-r7.3mf": "e25deba15fbb75ed29aaed13ed197eede710b93a63b97d22f4feff009e43fc74",
+    "nema8-print-plate-20.15mm-r7.3mf": "b8fec5595305d9348cf3048aef711c1d4c1ffc2575a860689dc994596de8c0e5",
+    "nema8-print-plate-r7.3mf": "966421922abdfa078eea11bd8b7d4bf604dff7f5ecebf78520981d0bec086a1e",
+  },
+};
+
 export const enclosureCatalogs = {
+  "nema8-enclosure": nema8EnclosureCatalog,
   "nema17-single-shell": nema17SingleShellCatalog,
   "nema17-thin-roof": nema17ThinRoofCatalog,
   "nema14-enclosure": nema14EnclosureCatalog,
