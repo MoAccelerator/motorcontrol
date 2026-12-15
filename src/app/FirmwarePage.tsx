@@ -15,6 +15,13 @@ const boardNames: Record<string, string> = {
 
 function Row({ device, store }: { device: MotorDevice; store: MotorStore }) {
   const [confirming, setConfirming] = useState(false);
+  if (device.kind === "nema8") return (
+    <li className="fwRow">
+      <MotorPreview family="stepper" dimmed={device.lost} />
+      <div className="fwInfo"><h2>{device.name}</h2><p>CH32X035 · Bench firmware</p></div>
+      <p className="fwStatus">{device.lost ? "Unplugged." : "Flash with the WCH USB bootloader."}</p>
+    </li>
+  );
   const firmware = firmwareState(device.last, store.manifest);
   const update = device.update;
   const native = !!store.desktop && !!device.port?.path;

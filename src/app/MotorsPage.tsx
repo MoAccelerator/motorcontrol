@@ -126,6 +126,23 @@ function HowToVideo() {
   );
 }
 
+function Nema8Card({ device, store }: { device: MotorDevice; store: MotorStore }) {
+  const status = device.lost ? "Unplugged" : !device.live ? "Waiting for status…" : device.nema8Status === "moving" ? "Moving" : "Connected · Idle";
+  const statusClass = device.lost ? "is-unplugged" : device.live ? "is-ready" : "";
+  return (
+    <li className="motor motorBench">
+      <div className="motorHead">
+        <div>
+          <h2>{device.name}</h2>
+          <p className="motorMeta">TMC2209 · Bench firmware · USB status</p>
+        </div>
+        <span className={`pill ${statusClass}`}>{status}</span>
+      </div>
+      <button type="button" className="linkButton" onClick={() => void store.remove(device)}>{device.lost ? "Remove" : "Disconnect"}</button>
+    </li>
+  );
+}
+
 export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigate(event: MouseEvent<HTMLAnchorElement>, href: string): void }) {
   useKeyboard(store);
   const devices = store.devices;
@@ -161,7 +178,7 @@ export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigat
         <AddButtons store={store} large={false} />
       </div>
       <ul className="motors">
-        {devices.map((device) => (
+        {devices.map((device) => device.kind === "nema8" ? <Nema8Card key={device.key} device={device} store={store} /> : (
           <MotorCard key={device.key} device={device} store={store} onFirmware={(event) => onNavigate(event, "firmware.html")} />
         ))}
       </ul>

@@ -2,7 +2,7 @@ import type { Family } from "./boards";
 import { MotorDevice, type DeviceHost, type Notify } from "./device";
 import { firmwareState, sha256Hex, type Manifest } from "./firmware";
 import { isPresetKeys, keysId, nextKeys, rememberKeys, validKeys, type KeyScheme } from "./keys";
-import type { PortLike, SerialLike } from "./protocol";
+import { isNema8Port, NEMA8_USB, type PortLike, type SerialLike } from "./protocol";
 
 const RP2040_VENDOR = 0x2e8a;
 const CUSTOM_KEYS = "motorcontrol:custom-keys";
@@ -54,6 +54,7 @@ export class MotorStore {
   private listeners = new Set<() => void>();
   private host: DeviceHost;
   private opening = new Set<PortLike>();
+  private nema8Cards = new WeakMap<PortLike, MotorDevice>();
   private images = new Map<string, ArrayBuffer>();
 
   constructor(private options: StoreOptions) {
@@ -143,7 +144,7 @@ export class MotorStore {
     const ports = (await this.options.serial?.getPorts?.().catch(() => [])) ?? [];
     return ports.filter((port) => {
       const vendor = port.getInfo?.().usbVendorId;
-      return (vendor === undefined || vendor === RP2040_VENDOR) && !this.devices.some((d) => d.port === port) && !this.opening.has(port);
+      return (vendor === undefined || vendor === RP2040_VENDOR || isNema8Port(port)) && !this.devices.some((d) => d.port === port) && !this.opening.has(port);
     });
   }
 
@@ -191,7 +192,8 @@ export class MotorStore {
   private async choose(expected: Family | null): Promise<void> {
     let port: PortLike;
     try {
-      port = await this.options.serial!.requestPort({ filters: [{ usbVendorId: RP2040_VENDOR }] });
+      const filters = [{ usbVendorId: RP2040_VENDOR }, ...(expected ? [] : [NEMA8_USB])];
+      port = await this.options.serial!.requestPort({ filters });
     } catch (error) {
       if ((error as Error).name !== "NotFoundError") this.options.notify("error", (error as Error).message, "detect");
       return; // NotFoundError: the chooser was dismissed
@@ -218,13 +220,15 @@ export class MotorStore {
         return null;
       }
       const kind = await device.identify(quiet ? 1500 : 3000);
-      if (kind !== "stepper") {
+      if (kind !== "stepper" && kind !== "nema8") {
         await device.close();
         if (kind === "bldc") this.options.notify("info", "That is a brushless (BLDC) controller. Open the BLDC page under More.", "detect");
         else if (!quiet) this.options.notify("error", "No motor answered on that device. Use the port marked DATA.", "detect");
         return null;
       }
-      const previous = this.devices.find((d) => d.id && d.id === device.id);
+      const previous = kind === "nema8"
+        ? this.devices.find((d) => d === this.nema8Cards.get(port))
+        : this.devices.find((d) => d.id && d.id === device.id);
       if (previous?.port) { // the same motor through a second port object
         await device.close();
         return null;
@@ -234,9 +238,10 @@ export class MotorStore {
         this.devices = this.devices.map((d) => (d === previous ? device : d));
       } else {
         this.devices = [...this.devices, device];
-        this.assignKeys(device);
+        if (kind === "stepper") this.assignKeys(device);
       }
-      void device.send("status").catch(() => {});
+      if (kind === "nema8") this.nema8Cards.set(port, device);
+      else void device.send("status").catch(() => {});
       this.changed();
       return device;
     } finally {

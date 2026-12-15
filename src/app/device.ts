@@ -1,6 +1,6 @@
 import { boardInfo, motorVoltage, type BoardInfo } from "./boards";
 import { validKeys, type KeyScheme } from "./keys";
-import type { Ack, Capabilities, PortLike, Telemetry } from "./protocol";
+import { isNema8Port, type Ack, type Capabilities, type PortLike, type Telemetry } from "./protocol";
 
 export type ControlMode = "jog" | "step" | "spin";
 
@@ -81,7 +81,8 @@ export class MotorDevice {
   port: PortLike | null = null;
   last: Telemetry | null = null;
   seen = 0;
-  kind: "stepper" | "bldc" | null = null;
+  kind: "stepper" | "bldc" | "nema8" | null = null;
+  nema8Status: "idle" | "moving" | null = null;
   /** The port went away (unplugged or restarting). The card stays in the list. */
   lost = false;
   /** Made by the "Simulated Motor" button; there is no hardware behind it. */
@@ -103,6 +104,7 @@ export class MotorDevice {
   private pending = new Map<number, { resolve(ack: Ack): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   private nextId = 1;
   private chain: Promise<void> = Promise.resolve();
+  private pollingNema8 = false;
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private reading: Promise<void> | null = null;
   private closing = false;
@@ -116,7 +118,7 @@ export class MotorDevice {
 
   get id(): string | null { return this.last?.device_id ?? null; }
   get board(): BoardInfo { return boardInfo(this.last); }
-  get name(): string { return this.last?.device_name || this.board.label; }
+  get name(): string { return this.kind === "nema8" ? "NEMA8" : this.last?.device_name || this.board.label; }
   get caps(): Capabilities { return this.last?.capabilities ?? {}; }
   get live(): boolean { return !!this.port && this.seen > 0 && this.host.now() - this.seen < LIVE_MS; }
   get resting(): boolean { return !this.last?.motor_enabled || !!this.last.motor_holding; }
@@ -207,14 +209,15 @@ export class MotorDevice {
     this.reading = this.readLoop();
   }
 
-  /** Controllers send telemetry unprompted once DTR is set, so listening is
-   *  enough. Resolves once a frame carrying the device identity arrives. */
-  identify(timeoutMs: number): Promise<"stepper" | "bldc" | null> {
-    if (this.kind && this.id) return Promise.resolve(this.kind);
+  /** Most controllers send telemetry once DTR is set. NEMA8 bench firmware
+   *  replies to a plain-text status request instead. */
+  identify(timeoutMs: number): Promise<MotorDevice["kind"]> {
+    if (this.kind && (this.id || this.kind === "nema8")) return Promise.resolve(this.kind);
     return new Promise((resolve) => {
       // Very old firmware never reports an identity; it is accepted without one.
       const timer = setTimeout(() => resolve(this.kind), timeoutMs);
       this.firstFrame.push(() => { clearTimeout(timer); resolve(this.kind); });
+      if (isNema8Port(this.port)) this.pollNema8();
     });
   }
 
@@ -252,6 +255,17 @@ export class MotorDevice {
   }
 
   receive(line: string): void {
+    if (isNema8Port(this.port)) {
+      const status = line.trim();
+      if (status === "nema8 idle" || status === "nema8 moving") {
+        this.kind = "nema8";
+        this.nema8Status = status === "nema8 idle" ? "idle" : "moving";
+        this.seen = this.host.now();
+        for (const done of this.firstFrame.splice(0)) done();
+        this.host.changed();
+      }
+      return;
+    }
     let data: Telemetry | Ack;
     try { data = JSON.parse(line); } catch { return; }
     if (!data || typeof data !== "object") return;
@@ -325,22 +339,35 @@ export class MotorDevice {
         this.pending.set(id, { resolve, reject, timer });
       });
     }
-    this.chain = this.chain.catch(() => {}).then(async () => {
-      const writer = target.writable!.getWriter();
-      try { await writer.write(new TextEncoder().encode(JSON.stringify({ cmd, id, ...fields }) + "\n")); }
-      finally { writer.releaseLock(); }
-    }).catch((error: Error) => {
+    const written = this.writeLine(target, JSON.stringify({ cmd, id, ...fields })).catch((error: Error) => {
       const waiting = this.pending.get(id);
       if (!waiting) return;
       clearTimeout(waiting.timer);
       this.pending.delete(id);
       waiting.reject(error);
     });
-    return ack ? result : this.chain;
+    return ack ? result : written;
+  }
+
+  private writeLine(target: PortLike, line: string): Promise<void> {
+    this.chain = this.chain.catch(() => {}).then(async () => {
+      const writer = target.writable!.getWriter();
+      try { await writer.write(new TextEncoder().encode(line + "\n")); }
+      finally { writer.releaseLock(); }
+    });
+    return this.chain;
+  }
+
+  private pollNema8(): void {
+    const port = this.port;
+    if (!port?.writable || this.closing || this.pollingNema8) return;
+    this.pollingNema8 = true;
+    void this.writeLine(port, "status").catch(() => {}).finally(() => { this.pollingNema8 = false; });
   }
 
   heartbeat(): void {
-    if (this.live && !this.closing) void this.send("heartbeat", {}, false).catch(() => {});
+    if (this.kind === "nema8") this.pollNema8();
+    else if (this.live && !this.closing) void this.send("heartbeat", {}, false).catch(() => {});
   }
 
   async close(): Promise<void> {
@@ -532,6 +559,7 @@ export class MotorDevice {
   }
 
   async stop(): Promise<void> {
+    if (this.kind === "nema8") return;
     this.resetMotion();
     this.host.changed();
     if (!this.port) return;

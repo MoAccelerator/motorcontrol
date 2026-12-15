@@ -96,7 +96,14 @@ export interface PortLike {
 }
 
 export interface SerialLike {
-  requestPort(options?: { filters?: { usbVendorId: number }[] }): Promise<PortLike>;
+  requestPort(options?: { filters?: { usbVendorId: number; usbProductId?: number }[] }): Promise<PortLike>;
   getPorts?(): Promise<PortLike[]>;
   addEventListener?(type: "connect" | "disconnect", listener: (event: Event) => void): void;
+}
+
+export const NEMA8_USB = { usbVendorId: 0x1209, usbProductId: 0xd035 };
+
+export function isNema8Port(port: PortLike | null): boolean {
+  const info = port?.getInfo?.();
+  return info?.usbVendorId === NEMA8_USB.usbVendorId && info.usbProductId === NEMA8_USB.usbProductId;
 }

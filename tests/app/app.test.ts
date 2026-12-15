@@ -6,6 +6,7 @@ import { boardInfo, motorVoltage } from "../../src/app/boards";
 import type { MotorDevice } from "../../src/app/device";
 import { firmwareState, sha256Hex } from "../../src/app/firmware";
 import { keyCaps, keyDirection, keyName, keysLabel, nextKeys, presetKeys, type KeyScheme } from "../../src/app/keys";
+import type { PortLike, SerialLike } from "../../src/app/protocol";
 import { SimSerial } from "../../src/app/sim";
 import { MotorStore } from "../../src/app/store";
 
@@ -60,6 +61,60 @@ test("identifies boards and picks the motor voltage", () => {
   assert.equal(motorVoltage([5, 12, 20], 28, 9), 12, "ignores a saved voltage the board no longer offers");
   assert.equal(motorVoltage([], null, 9), null);
   assert.equal(motorVoltage(undefined, null, 9), null);
+});
+
+test("Auto Detect finds the NEMA8 bench firmware and polls its USB status", async (t) => {
+  const commands: string[] = [];
+  let granted = false;
+  let response = "nema8 idle";
+  const port: PortLike = {
+    readable: null,
+    writable: null,
+    getInfo: () => ({ usbVendorId: 0x1209, usbProductId: 0xd035 }),
+    async open() {
+      let input!: ReadableStreamDefaultController<Uint8Array>;
+      this.readable = new ReadableStream({ start(controller) { input = controller; } });
+      this.writable = new WritableStream({ write(bytes) {
+        commands.push(new TextDecoder().decode(bytes));
+        input.enqueue(new TextEncoder().encode(response + "\r\n"));
+      } });
+    },
+    async close() { this.readable = this.writable = null; },
+  };
+  let unrelatedOpened = false;
+  const unrelated: PortLike = {
+    ...port,
+    getInfo: () => ({ usbVendorId: 0x1209, usbProductId: 0x0001 }),
+    async open() { unrelatedOpened = true; throw Error("Unexpected device"); },
+  };
+  const serial: SerialLike = {
+    async getPorts() { return granted ? [port, unrelated] : [unrelated]; },
+    async requestPort(options) {
+      assert.deepEqual(options?.filters, [{ usbVendorId: 0x2e8a }, { usbVendorId: 0x1209, usbProductId: 0xd035 }]);
+      granted = true;
+      return port;
+    },
+  };
+  const store = new MotorStore({ serial, notify() {} });
+  t.after(async () => { for (const device of store.devices) await store.remove(device); });
+  await store.autoDetect();
+  const device = store.devices[0]!;
+  assert.equal(device.name, "NEMA8");
+  assert.equal(device.nema8Status, "idle");
+  assert.equal(device.last, null, "the bench status must not masquerade as protocol telemetry");
+  assert.equal(device.settings.keys, null);
+
+  response = "nema8 moving";
+  await sleep(0); // let the initial status write release the port
+  device.heartbeat();
+  await until(() => device.nema8Status === "moving");
+  await device.markLost();
+  await store.restore();
+  assert.equal(store.devices.length, 1);
+  assert.equal(store.devices[0]!.key, device.key);
+  assert.equal(store.devices[0]!.live, true);
+  assert.deepEqual(commands, ["status\n", "status\n", "status\n"]);
+  assert.equal(unrelatedOpened, false);
 });
 
 test("flags outdated and unverifiable firmware", () => {
