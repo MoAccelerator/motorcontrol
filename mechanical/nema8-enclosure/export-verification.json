@@ -44,8 +44,8 @@
     "3mf_error_mm": 1.9860273225978185e-15
   },
   "carrier": {
-    "STEP_volume": 1065.873178870166,
-    "STL_volume": 1065.8114738699765,
+    "STEP_volume": 791.5835650830298,
+    "STL_volume": 791.5216971459231,
     "STL_watertight": true,
     "transform": [
       [
@@ -64,7 +64,7 @@
         0.0,
         0.0,
         1.0,
-        7.300000190734863
+        4.0
       ],
       [
         0.0,
@@ -82,7 +82,7 @@
       [
         25.5,
         11.5,
-        11.300000190734863
+        8.0
       ]
     ],
     "3mf_error_mm": 0.0
@@ -131,7 +131,7 @@
     ]
   },
   "carrier-20.00mm": {
-    "plate": "nema8-print-plate-20.00mm-r7.3mf",
+    "plate": "nema8-print-plate-20.00mm-r8.3mf",
     "on_bed_bounds": [
       [
         2.5,
@@ -141,13 +141,13 @@
       [
         25.5,
         11.5,
-        11.300000190734863
+        8.0
       ]
     ],
     "round_trip_ok": true
   },
   "carrier-20.15mm": {
-    "plate": "nema8-print-plate-20.15mm-r7.3mf",
+    "plate": "nema8-print-plate-20.15mm-r8.3mf",
     "on_bed_bounds": [
       [
         2.5,
@@ -157,7 +157,7 @@
       [
         25.5,
         11.5,
-        11.300000190734863
+        8.0
       ]
     ],
     "round_trip_ok": true

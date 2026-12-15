@@ -24,7 +24,7 @@ for n,r in PARTS.items():
     if n.startswith('J_USB'):continue
     a,b=np.array(r['min']),np.array(r['max'])
     assert g.intersect(box(*(a-[.2,.2,24]),*(b+.2))).Volume()<1e-5,n
-assembly=cq.Assembly(name='NEMA 8 R7 printed parts')
+assembly=cq.Assembly(name='NEMA 8 R8 printed parts')
 plate=trimesh.Scene()
 A=trimesh.transformations
 T=A.translation_matrix
@@ -32,7 +32,7 @@ def rot(deg,axis):return A.rotation_matrix(math.radians(deg),axis)
 info={}
 for name,offset,rotation,color in [('cover',[-16,0,0],rot(180,[1,0,0]),(.31,.33,.36)),('carrier',[14,0,0],np.eye(4),(.31,.33,.36)),('fit-coupon',[0,0,0],rot(180,[1,0,0]),(.55,.72,.75))]:
     solid=load(name)
-    fn=OUT/f'nema8-{name}-r7'
+    fn=OUT/f'nema8-{name}-r8'
     mesh=trimesh.load(str(fn)+'.stl',force='mesh')
     assert mesh.is_watertight and mesh.is_winding_consistent and len(mesh.split(only_watertight=False))==1
     ob=trimesh.load(str(fn)+'.obj',force='mesh')
@@ -44,14 +44,14 @@ for name,offset,rotation,color in [('cover',[-16,0,0],rot(180,[1,0,0]),(.31,.33,
     mesh.apply_translation(shift)
     info[name]=dict(STEP_volume=solid.Volume(),STL_volume=mesh.volume,STL_watertight=True,transform=(T(shift)@rotation).tolist(),on_bed_bounds=mesh.bounds.tolist())
     if name=='fit-coupon':
-        mesh.export(OUT/'nema8-fit-coupon-print-r7.stl')
+        mesh.export(OUT/'nema8-fit-coupon-print-r8.stl')
     else:
         plate.add_geometry(mesh,node_name=name,geom_name=name)
         assembly.add(solid,name=name,color=cq.Color(*color))
-assembly.save(str(OUT/'nema8-enclosure-assembly-r7.step'))
+assembly.save(str(OUT/'nema8-enclosure-assembly-r8.step'))
 step=load('enclosure-assembly')
 assert step.isValid() and len(step.Solids())==2
-path=OUT/'nema8-print-plate-r7.3mf'
+path=OUT/'nema8-print-plate-r8.3mf'
 plate.export(path)
 with zipfile.ZipFile(path) as z:assert et.fromstring(z.read('3D/3dmodel.model')).attrib['unit']=='millimeter'
 review=trimesh.load(path,force='scene')
@@ -65,21 +65,21 @@ for name in ('cover','carrier'):
     assert actual.bounds[0,0]-last>3.
     last=actual.bounds[1,0]
     actual.apply_transform(np.linalg.inv(info[name]['transform']))
-    original=trimesh.load(OUT/f'nema8-{name}-r7.stl',force='mesh')
+    original=trimesh.load(OUT/f'nema8-{name}-r8.stl',force='mesh')
     err=max(cKDTree(actual.vertices).query(original.vertices)[0].max(),cKDTree(original.vertices).query(actual.vertices)[0].max())
     assert len(actual.faces)==len(original.faces) and err<3e-6,(name,err)
     info[name]['3mf_error_mm']=float(err)
 # Supply a matching two-piece plate for each measured housing width.
 for w in (20.00,20.15):
     key=f'carrier-{w:.2f}mm'
-    alternate=trimesh.load(OUT/f'nema8-{key}-r7.stl',force='mesh')
+    alternate=trimesh.load(OUT/f'nema8-{key}-r8.stl',force='mesh')
     assert alternate.is_watertight and alternate.is_winding_consistent
     assert abs(alternate.volume-load(key).Volume())/alternate.volume<.002
     alternate.apply_transform(info['carrier']['transform'])
     plate=trimesh.Scene()
     plate.add_geometry(review.geometry['cover'].copy(),geom_name='cover',node_name='cover')
     plate.add_geometry(alternate,geom_name=key,node_name=key)
-    path=OUT/f'nema8-print-plate-{w:.2f}mm-r7.3mf'
+    path=OUT/f'nema8-print-plate-{w:.2f}mm-r8.3mf'
     plate.export(path)
     test=trimesh.load(path,force='scene')
     assert len(test.graph.nodes_geometry)==2
@@ -93,11 +93,11 @@ for w in (20.00,20.15):
     info[key]=dict(plate=path.name,on_bed_bounds=alternate.bounds.tolist(),round_trip_ok=True)
 low=load('cover-clearance')
 assert low.isValid() and len(low.Solids())==1
-m=trimesh.load(OUT/'nema8-cover-clearance-r7.stl',force='mesh')
+m=trimesh.load(OUT/'nema8-cover-clearance-r8.stl',force='mesh')
 assert m.is_watertight and m.is_winding_consistent and abs(m.volume-low.Volume())/low.Volume()<.002
 m.apply_transform(rot(180,[1,0,0]))
 m.apply_translation([0,0,-m.bounds[0,2]])
-path=OUT/'nema8-cover-clearance-print-r7.stl'
+path=OUT/'nema8-cover-clearance-print-r8.stl'
 m.export(path)
 check_low=trimesh.load(path,force='mesh')
 assert check_low.is_watertight and abs(check_low.bounds[0,2])<1e-5

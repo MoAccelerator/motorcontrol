@@ -1,4 +1,4 @@
-"""NEMA 8 R7, millimetres. Rear face z=0, shaft points down.
+"""NEMA 8 R8, millimetres. Rear face z=0, shaft points down.
 A7903 and GCT USB4145 references. See README for assumptions and physical checks.
 """
 from pathlib import Path
@@ -34,9 +34,13 @@ MOTOR_WIDTH=20.30
 PRELOAD=.12
 FREE=MOTOR_WIDTH/2-PRELOAD
 SEAT=10.32
-SKIRT=7.3
+SKIRT=4.0
 SLOT=.70
-SPRING_WIDTH=13.0
+SPRING_WIDTH=14.0
+PAD_WIDTH=6.0
+PAD_BOTTOM=-3.15
+PAD_TOP=-2.25
+SLOT_CENTER=-.70
 CORNER=1.65
 def outline(w,d,c,z0,z1):
     return cq.Workplane("XY",origin=(0,0,z0)).rect(w,d).extrude(z1-z0).edges("|Z").chamfer(c).val()
@@ -54,22 +58,27 @@ def engrave(shape,labels):
         shape=shape.cut(cut)
     return shape
 def carrier(width=MOTOR_WIDTH):
-    # One printed tab per long side. No clamp screw or floating pad.
+    # Each side band flexes between its two anchored ends below a horizontal slot.
     if not 20.0<=width<=20.30: raise ValueError('Measure the rear housing, expected 20.00 to 20.30 mm')
     free=width/2-PRELOAD
     skirt=outline(WIDTH,WIDTH,CORNER,-SKIRT,1.35)
     skirt=skirt.cut(rr(2*SEAT,2*SEAT,.14,-SKIRT-.1,0))
     skirt=skirt.cut(box(-13,-7.1,-SKIRT-.1,-9.7,7.1,0))
-    # Two shallow lead-ins center the rear housing without touching its heads.
+    # A horizontal opening separates each grip band from the upper flange.
+    # The band stays attached at both ends, retaining a 14 mm flexing span
+    # within a 4 mm skirt. Centered pads avoid interference near the anchors.
     half=SPRING_WIDTH/2
-    for x in (-half-SLOT/2,half+SLOT/2):
-        slit=box(x-SLOT/2,10,-8,x+SLOT/2,12,-.83)
-        slit=slit.fuse(cq.Solid.makeCylinder(SLOT/2,2,cq.Vector(x,10,-.83),cq.Vector(0,1,0)))
-        for angle in (0,180):skirt=skirt.cut(slit.rotate((0,0,0),(0,0,1),angle))
-    pad=(cq.Workplane('YZ',origin=(-half+.16,0,0))
-         .polyline([(SEAT+.06,-7.15),(SEAT,-7.15),(free,-6.27),(free,-5.57),
-                    (SEAT,-4.69),(SEAT+.06,-4.69)]).close().extrude(2*half-.32).val())
-    for angle in (0,180):skirt=skirt.fuse(pad.rotate((0,0,0),(0,0,1),angle))
+    slit=box(-half,10,SLOT_CENTER-SLOT/2,half,12,SLOT_CENTER+SLOT/2)
+    for x in (-half,half):
+        slit=slit.fuse(cq.Solid.makeCylinder(SLOT/2,2,cq.Vector(x,10,SLOT_CENTER),cq.Vector(0,1,0)))
+    for angle in (0,180):
+        skirt=skirt.cut(slit.rotate((0,0,0),(0,0,1),angle))
+    pad=(cq.Workplane('YZ',origin=(-PAD_WIDTH/2,0,0))
+         .polyline([(SEAT+.06,-SKIRT+.10),(SEAT,-SKIRT+.10),(free,PAD_BOTTOM),
+                    (free,PAD_TOP),(SEAT,-1.50),(SEAT+.06,-1.50)])
+         .close().extrude(PAD_WIDTH).val())
+    for angle in (0,180):
+        skirt=skirt.fuse(pad.rotate((0,0,0),(0,0,1),angle))
     skirt=skirt.cut(rr(16.6,16.6,.5,-.1,2.5))
     # Four bases, original motor fasteners below z=0, lid screws face down.
     for x,y in HOLES:
@@ -122,7 +131,7 @@ def cover():
     return outer.clean()
 def solid_write(s,name):
     assert s.isValid() and len(s.Solids())==1, (name,len(s.Solids()),s.isValid())
-    path=OUT/f'nema8-{name}-r7'
+    path=OUT/f'nema8-{name}-r8'
     cq.exporters.export(s,str(path)+'.step')
     cq.exporters.export(s,str(path)+'.stl',tolerance=.018,angularTolerance=.09)
     m=trimesh.load(str(path)+'.stl',force='mesh')
@@ -130,7 +139,7 @@ def solid_write(s,name):
     assert m.is_watertight and m.is_winding_consistent and m.volume>0 and len(m.split(only_watertight=False))==1
     m.export(str(path)+'.obj')
 def load(name):
-    return cq.importers.importStep(str(OUT/f'nema8-{name}-r7.step')).val()
+    return cq.importers.importStep(str(OUT/f'nema8-{name}-r8.step')).val()
 if __name__=='__main__':
     import sys
     for name in (sys.argv[1:] or ['carrier','cover']):

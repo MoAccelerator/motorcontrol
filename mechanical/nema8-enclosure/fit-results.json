@@ -106,6 +106,9 @@
     "free_gap_mm": 20.060000000000002,
     "contact_interference_per_side_mm": 0.12,
     "contact_regions": 2,
+    "skirt_depth_mm": 4.0,
+    "band_span_mm": 14.0,
+    "pad_width_mm": 6.0,
     "preload_and_retention_verified": false
   },
   "gaps_mm": {
@@ -172,7 +175,7 @@
     13.6,
     8.8
   ],
-  "rear_interface": "opposed spring tabs, fit and pull tests pending",
+  "rear_interface": "4 mm skirt with opposed horizontal grip bands, fit and pull tests pending",
   "screw_thread_overlap_mm": 2.1,
   "case_approach_checked": true,
   "PCB_approach_checked": true

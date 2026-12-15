@@ -78,7 +78,7 @@ function Nema8EnclosureSection() {
       <p className="mt-3 text-sm text-slate-600">
         A flat cover with a solid roof over the RGB LED, two top-entry USB-C ports,
         a motor plug opening and BOOT access. Four M1.4 × 5 mm screws and four
-        brass inserts join the cover to a carrier that grips the rear motor housing.
+        brass inserts join the cover to a carrier with a 4 mm motor skirt and horizontal grip bands.
       </p>
       <p className="mt-3 text-sm text-slate-600">
         Measure the motor across the two grip faces before choosing a carrier.

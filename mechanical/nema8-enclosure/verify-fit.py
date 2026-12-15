@@ -87,8 +87,18 @@ def run():
     assert len(pads.Solids())==2
     for pad in pads.Solids():
         bb=pad.BoundingBox()
-        assert abs(bb.ylen-PRELOAD)<1e-5 and bb.zmax < -5 and bb.zmin > -7.15
-        assert abs(bb.xlen-(SPRING_WIDTH-.32))<.00001
+        assert abs(bb.ylen-PRELOAD)<1e-5 and bb.zmax < -1.50 and bb.zmin > -SKIRT+.10
+        assert abs(bb.xlen-PAD_WIDTH)<.00001
+    # Slots run only above the grip pads. The two end anchors and a bridge
+    # below each slot keep every grip band connected to the flange.
+    for angle in (0,180):
+        slot=box(-6.9,10.31,SLOT_CENTER-.34,6.9,11.6,SLOT_CENTER+.34)
+        check(base,slot.rotate((0,0,0),(0,0,1),angle),'grip slot')
+        for x in (-7.6,7.6):
+            anchor=box(x-.10,10.55,-SKIRT+.1,x+.10,11.3,.1)
+            assert anchor.rotate((0,0,0),(0,0,1),angle).cut(base).Volume()<1e-6
+        bridge=box(-7.5,10.55,-SKIRT+.1,7.5,11.3,SLOT_CENTER-SLOT/2-.1)
+        assert bridge.rotate((0,0,0),(0,0,1),angle).cut(base).Volume()<1e-6
     check(base,box(-16,-6.6,-40,-10.15,6.6,0),'lead exit')
     check(lid,box(-14.24,-2.1,-10,-13.04,2.1,18),'wire rise')
     check(base,box(-14.24,-2.1,-10,-13.04,2.1,18),'wire rise')
@@ -112,7 +122,7 @@ def run():
         alt=load(f'carrier-{w:.2f}mm')
         check(alt,lid,'alternate carrier')
         # Above the motor seat all three carriers must be exactly alike.
-        block=box(-16,-16,-3.,16,16,6)
+        block=box(-16,-16,0.,16,16,6)
         upper_ref=base.intersect(block)
         upper_alt=alt.intersect(block)
         assert upper_ref.cut(upper_alt).Volume()<1e-5
@@ -121,10 +131,10 @@ def run():
         assert len(contact.Solids())==2
         for c in contact.Solids():
             bb=c.BoundingBox()
-            assert abs(bb.ylen-PRELOAD)<1e-5 and bb.zmax< -5 and bb.zmin> -7.15
+            assert abs(bb.ylen-PRELOAD)<1e-5 and bb.zmax < -1.50 and bb.zmin > -SKIRT+.10
         results['supplementary_carriers'][str(w)]={'pads':2,'free_gap_mm':round(w-2*PRELOAD,3),'overlap_per_pad_mm':PRELOAD}
     results.update(spring_fit=dict(measured_target_width_mm=MOTOR_WIDTH,free_gap_mm=2*FREE,
-        contact_interference_per_side_mm=PRELOAD,contact_regions=len(pads.Solids()),
+        contact_interference_per_side_mm=PRELOAD,contact_regions=len(pads.Solids()),skirt_depth_mm=SKIRT,band_span_mm=SPRING_WIDTH,pad_width_mm=PAD_WIDTH,
         preload_and_retention_verified=False))
     for x,y in HOLES:
         check(base,cyl(x,y,-16,2.8,3.40),'screwdriver and head path')
@@ -156,7 +166,7 @@ def run():
     check(base,cyl(0,0,0,2.94,3.),'axis')
     assert len(results['gaps_mm'])==50
     results.update(dict(PCB_electrical_input=BOARD['circuit_sha256'],components=50,minimum_gap_mm=min(results['gaps_mm'].values()),
-        upper_usb_recess_nominal_mm=round(TOP-13.06,3),grip_reference_mm=[13.2,8.6],max_grip_checked_mm=[13.6,8.8],rear_interface='opposed spring tabs, fit and pull tests pending',
+        upper_usb_recess_nominal_mm=round(TOP-13.06,3),grip_reference_mm=[13.2,8.6],max_grip_checked_mm=[13.6,8.8],rear_interface='4 mm skirt with opposed horizontal grip bands, fit and pull tests pending',
         screw_thread_overlap_mm=2.1,case_approach_checked=True,PCB_approach_checked=True))
     (ROOT/'fit-results.json').write_text(json.dumps(results,indent=2))
     print('All 50 passed',results['minimum_gap_mm'])

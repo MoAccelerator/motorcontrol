@@ -66,6 +66,13 @@ class EnclosureAssetsTest(unittest.TestCase):
                           if max(v[2] for v in t) - min(v[2] for v in t) < 1e-4
                           and min(v[2] for v in t) > top - 0.1}
                 self.assertEqual(levels, {top})
+            if part["id"].startswith("bottom"):
+                self.assertAlmostEqual(min(v[2] for v in points), -4.0, places=4)
+                self.assertAlmostEqual(max(v[2] for v in points), 4.0, places=4)
+                side_faces = [[(x, z, y) for x, y, z in t] for t in triangles]
+                self.assertFalse(any(face_crosses_xy(t, 0, -0.7) for t in side_faces))
+                for x in (-7.6, 7.6):
+                    self.assertTrue(any(face_crosses_xy(t, x, -0.7) for t in side_faces))
             self.assertTrue((assets / part["step"]).read_bytes().startswith(b"ISO-10303-21;"))
         self.assertEqual(set(filenames), set(catalog["sha256"]))
         for name in filenames:
@@ -76,9 +83,9 @@ class EnclosureAssetsTest(unittest.TestCase):
 
     def test_nema8_print_plates_match_the_published_parts(self):
         assets = ROOT / "dist/assets/nema8-enclosure"
-        plates = [("nema8-print-plate-r7.3mf", "carrier"),
-                  ("nema8-print-plate-20.00mm-r7.3mf", "carrier-20.00mm"),
-                  ("nema8-print-plate-20.15mm-r7.3mf", "carrier-20.15mm")]
+        plates = [("nema8-print-plate-r8.3mf", "carrier"),
+                  ("nema8-print-plate-20.00mm-r8.3mf", "carrier-20.00mm"),
+                  ("nema8-print-plate-20.15mm-r8.3mf", "carrier-20.15mm")]
         for filename, carrier in plates:
             with self.subTest(plate=filename), zipfile.ZipFile(assets / filename) as archive:
                 model = ET.fromstring(archive.read("3D/3dmodel.model"))
@@ -97,7 +104,7 @@ class EnclosureAssetsTest(unittest.TestCase):
                         points.append(tuple(x*matrix[i] + y*matrix[i+3] + z*matrix[i+6] + matrix[i+9] for i in range(3)))
                     self.assertAlmostEqual(min(v[2] for v in points), 0, places=4)
                     bounds[name] = (min(v[0] for v in points), max(v[0] for v in points))
-                    data = (assets / f"nema8-{name}-r7.stl").read_bytes()
+                    data = (assets / f"nema8-{name}-r8.stl").read_bytes()
                     stl = [v for rec in struct.iter_unpack("<12fH", data[84:]) for v in (rec[3:6], rec[6:9], rec[9:12])]
                     top_z = max(v[2] for v in stl)
                     bottom_z = min(v[2] for v in stl)
