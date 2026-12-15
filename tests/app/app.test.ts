@@ -63,10 +63,12 @@ test("identifies boards and picks the motor voltage", () => {
   assert.equal(motorVoltage(undefined, null, 9), null);
 });
 
-test("Auto Detect finds the NEMA8 bench firmware and polls its USB status", async (t) => {
+test("Auto Detect finds the NEMA8 and runs bounded bench jogs", async (t) => {
   const commands: string[] = [];
   let granted = false;
-  let response = "nema8 idle";
+  let moving = false;
+  let driverReady = true;
+  let dropJogReply = false;
   const port: PortLike = {
     readable: null,
     writable: null,
@@ -75,7 +77,20 @@ test("Auto Detect finds the NEMA8 bench firmware and polls its USB status", asyn
       let input!: ReadableStreamDefaultController<Uint8Array>;
       this.readable = new ReadableStream({ start(controller) { input = controller; } });
       this.writable = new WritableStream({ write(bytes) {
-        commands.push(new TextDecoder().decode(bytes));
+        const command = new TextDecoder().decode(bytes);
+        commands.push(command);
+        let response: string;
+        switch (command) {
+          case "status\n": response = moving ? "nema8 moving" : "nema8 idle"; break;
+          case "stop\n": moving = false; response = "stopped"; break;
+          case "forward\n":
+          case "reverse\n":
+            if (dropJogReply) return;
+            moving = driverReady;
+            response = driverReady ? "jog started" : "driver unavailable: check motor power and UART";
+            break;
+          default: throw Error(`Unexpected command ${command}`);
+        }
         input.enqueue(new TextEncoder().encode(response + "\r\n"));
       } });
     },
@@ -104,16 +119,47 @@ test("Auto Detect finds the NEMA8 bench firmware and polls its USB status", asyn
   assert.equal(device.last, null, "the bench status must not masquerade as protocol telemetry");
   assert.equal(device.settings.keys, null);
 
-  response = "nema8 moving";
-  await sleep(0); // let the initial status write release the port
+  const forward = device.jogNema8(1);
+  assert.equal(device.canJogNema8, false);
+  await device.jogNema8(-1); // a second click cannot queue another jog
+  await forward;
+  assert.equal(device.nema8Status, "moving");
+  assert.deepEqual(commands, ["status\n", "forward\n"]);
+
+  moving = false; // the firmware released the bridge when the pulse count ran out
   device.heartbeat();
-  await until(() => device.nema8Status === "moving");
+  await until(() => device.canJogNema8);
+  await device.jogNema8(-1);
+  assert.equal(device.nema8Status, "moving");
+  store.stopAll();
+  await until(() => device.canJogNema8);
+  assert.equal(commands.at(-1), "stop\n");
+
+  const cancelledJog = device.jogNema8(1);
+  await device.stop(); // cancel the queued jog before the write can run
+  await cancelledJog;
+  assert.equal(commands.filter(command => command === "forward\n").length, 1);
+
+  driverReady = false;
+  await device.jogNema8(-1);
+  assert.match(device.error ?? "", /Driver unavailable/);
+  assert.equal(device.nema8Status, "idle");
+
+  dropJogReply = true;
+  await device.jogNema8(1);
+  assert.match(device.error ?? "", /Jog was not confirmed/);
+  assert.equal(device.canJogNema8, false);
+  device.heartbeat();
+  await until(() => device.canJogNema8);
+
   await device.markLost();
+  await device.jogNema8(1);
+  assert.equal(commands.at(-1), "status\n");
   await store.restore();
   assert.equal(store.devices.length, 1);
   assert.equal(store.devices[0]!.key, device.key);
   assert.equal(store.devices[0]!.live, true);
-  assert.deepEqual(commands, ["status\n", "status\n", "status\n"]);
+  assert.deepEqual(commands, ["status\n", "forward\n", "status\n", "reverse\n", "stop\n", "stop\n", "reverse\n", "forward\n", "status\n", "status\n"]);
   assert.equal(unrelatedOpened, false);
 });
 

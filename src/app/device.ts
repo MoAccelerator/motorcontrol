@@ -74,6 +74,7 @@ const stopText: Record<string, string> = {
 };
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+type Nema8Command = "forward" | "reverse" | "stop";
 let nextKey = 1;
 
 export class MotorDevice {
@@ -105,6 +106,7 @@ export class MotorDevice {
   private nextId = 1;
   private chain: Promise<void> = Promise.resolve();
   private pollingNema8 = false;
+  private nema8Action: { command: Nema8Command; finish(error?: string): void } | null = null;
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private reading: Promise<void> | null = null;
   private closing = false;
@@ -121,6 +123,10 @@ export class MotorDevice {
   get name(): string { return this.kind === "nema8" ? "NEMA8" : this.last?.device_name || this.board.label; }
   get caps(): Capabilities { return this.last?.capabilities ?? {}; }
   get live(): boolean { return !!this.port && this.seen > 0 && this.host.now() - this.seen < LIVE_MS; }
+  get nema8Pending(): Nema8Command | null { return this.nema8Action?.command ?? null; }
+  get canJogNema8(): boolean {
+    return this.kind === "nema8" && this.live && !this.lost && !this.closing && !this.nema8Action && this.nema8Status === "idle";
+  }
   get resting(): boolean { return !this.last?.motor_enabled || !!this.last.motor_holding; }
   /** Direction the user is currently asking for (jog held or spin running). */
   get driving(): number { return this.desired; }
@@ -256,14 +262,7 @@ export class MotorDevice {
 
   receive(line: string): void {
     if (isNema8Port(this.port)) {
-      const status = line.trim();
-      if (status === "nema8 idle" || status === "nema8 moving") {
-        this.kind = "nema8";
-        this.nema8Status = status === "nema8 idle" ? "idle" : "moving";
-        this.seen = this.host.now();
-        for (const done of this.firstFrame.splice(0)) done();
-        this.host.changed();
-      }
+      this.receiveNema8(line.trim());
       return;
     }
     let data: Telemetry | Ack;
@@ -349,8 +348,9 @@ export class MotorDevice {
     return ack ? result : written;
   }
 
-  private writeLine(target: PortLike, line: string): Promise<void> {
+  private writeLine(target: PortLike, line: string, shouldWrite?: () => boolean): Promise<void> {
     this.chain = this.chain.catch(() => {}).then(async () => {
+      if (shouldWrite && !shouldWrite()) return;
       const writer = target.writable!.getWriter();
       try { await writer.write(new TextEncoder().encode(line + "\n")); }
       finally { writer.releaseLock(); }
@@ -360,9 +360,74 @@ export class MotorDevice {
 
   private pollNema8(): void {
     const port = this.port;
-    if (!port?.writable || this.closing || this.pollingNema8) return;
+    if (!port?.writable || this.closing || this.pollingNema8 || this.nema8Action) return;
     this.pollingNema8 = true;
-    void this.writeLine(port, "status").catch(() => {}).finally(() => { this.pollingNema8 = false; });
+    void this.writeLine(port, "status", () => !this.nema8Action && !this.closing)
+      .catch(() => {}).finally(() => { this.pollingNema8 = false; });
+  }
+
+  private receiveNema8(line: string): void {
+    if (line === "nema8 idle" || line === "nema8 moving") {
+      this.kind = "nema8";
+      this.nema8Status = line === "nema8 idle" ? "idle" : "moving";
+      this.seen = this.host.now();
+      for (const done of this.firstFrame.splice(0)) done();
+      this.host.changed();
+      return;
+    }
+    const action = this.nema8Action;
+    if (!action) return;
+    if (action.command === "stop") {
+      if (line !== "stopped") return;
+      this.nema8Status = "idle";
+    } else if (line === "jog started" || line === "busy") {
+      this.nema8Status = "moving";
+    } else if (line === "driver unavailable: check motor power and UART") {
+      this.nema8Status = "idle";
+      this.error = "Driver unavailable. Check the 5 V supply on PWR and the driver connection.";
+    } else {
+      return;
+    }
+    this.seen = this.host.now();
+    action.finish();
+  }
+
+  jogNema8(direction: 1 | -1): Promise<void> {
+    if (!this.canJogNema8) return Promise.resolve();
+    return this.sendNema8(direction === 1 ? "forward" : "reverse");
+  }
+
+  private async sendNema8(command: Nema8Command): Promise<void> {
+    const port = this.port;
+    if (!port?.writable || this.closing) return;
+    if (this.nema8Pending === "stop") {
+      await this.chain.catch(() => {});
+      return;
+    }
+    this.nema8Action?.finish();
+    this.error = null;
+    return new Promise((resolve) => {
+      const failure = command === "stop" ? "Stop was not confirmed. The board limits each jog to about 1 second." : "Jog was not confirmed. Waiting for motor status.";
+      const timer = setTimeout(() => action.finish(failure), 500);
+      const action = {
+        command,
+        finish: (error?: string) => {
+          clearTimeout(timer);
+          this.nema8Action = null;
+          if (error) {
+            this.error = error;
+            this.nema8Status = null;
+          }
+          this.host.changed();
+          resolve();
+        },
+      };
+      this.nema8Action = action;
+      void this.writeLine(port, command, () => this.nema8Action === action && !this.closing).catch(() => {
+        if (this.nema8Action === action) action.finish(failure);
+      });
+      this.host.changed();
+    });
   }
 
   heartbeat(): void {
@@ -374,6 +439,7 @@ export class MotorDevice {
     if (this.closing) return;
     this.closing = true;
     try {
+      this.nema8Action?.finish();
       await this.reader?.cancel().catch(() => {});
       await this.reading;
       await this.chain.catch(() => {});
@@ -559,7 +625,7 @@ export class MotorDevice {
   }
 
   async stop(): Promise<void> {
-    if (this.kind === "nema8") return;
+    if (this.kind === "nema8") return this.sendNema8("stop");
     this.resetMotion();
     this.host.changed();
     if (!this.port) return;

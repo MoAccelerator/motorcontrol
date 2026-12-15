@@ -197,7 +197,11 @@ a { color: var(--blue); text-underline-offset: .2em; }
 .motorHead > div:first-child { flex: 1; min-width: 0; }
 .motorHead h2 { margin: 0; overflow: hidden; font-size: 1.35rem; font-weight: 650; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
 .motorMeta { margin: .2rem 0 0; color: var(--muted); font-size: .9rem; }
-.motor.motorBench { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.motor.motorBench { display: block; }
+.motorBench .motorHead { align-items: baseline; flex-wrap: wrap; }
+.benchJog { max-width: 34rem; }
+.benchJog .arrow { height: 3.5rem; padding: .25rem; font-size: 1rem; font-weight: 650; }
+.benchJog + .motorMeta { margin-top: .65rem; }
 .firmwareAlert {
   display: inline-grid;
   place-items: center;
@@ -464,8 +468,6 @@ a { color: var(--blue); text-underline-offset: .2em; }
   .howToThumb { width: 100%; }
   .howToText { padding: 0 .3rem .3rem; }
   .motor { grid-template-columns: 1fr; gap: 1.1rem; padding: 1.1rem; }
-  .motor.motorBench { grid-template-columns: 1fr; justify-items: start; }
-  .motorBench .motorHead { width: 100%; }
   .motor > .preview { width: 9rem; margin: 0 auto; }
   .modeHint { display: none; }
   .arrow { height: 5.5rem; }
