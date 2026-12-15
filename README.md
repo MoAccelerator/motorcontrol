@@ -128,7 +128,8 @@ and STL downloads and rotatable 3D previews.
 
 The [NEMA23 Rev S enclosure](mechanical/nema23-enclosure/) fits the v1.5.0
 board with a 3.5 mm pitch WJ250B spring terminal. Choose a plain or grid-reinforced
-2 mm roof and the inset spacer for the 50 × 32 mm rear screw pattern. For the
+2 mm roof and the inset spacer for the 50 × 32 mm rear screw pattern. Connect
+the leads before closing the flat top and route them through the side opening. For the
 earlier 2.54 mm pitch KF208RA board, use the [Rev N downloads](dist/assets/nema23-enclosure/).
 
 The editable page is `src/assets-page.tsx`, and its typed enclosure catalog is

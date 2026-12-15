@@ -142,8 +142,17 @@ class EnclosureAssetsTest(unittest.TestCase):
                 self.assertFalse(any(face_crosses_xy(t, 0, 0) for t in triangles))
                 continue
 
-            # Four WJ250B plungers on 3.50 mm pitch, plus BOOT and RUN.
-            for x, y in [(x, -22) for x in (2.05, 5.55, 9.05, 12.55)] + [(-2.75, 18), (-6.875, -7.25)]:
+            # Continuous top skin above the WJ250B and the lip of the side exit.
+            roof = [t for t in triangles if all(abs(v[2] - 30.1) < 1e-4 for v in t)]
+            motor_wall = [[(x, z, y) for x, y, z in t] for t in triangles
+                          if all(abs(v[1] + 31.1) < 1e-4 for v in t)]
+            for x in (-1.45, 2.05, 5.55, 9.05, 12.55, 14.05):
+                for y in (-30.5, -29, -22, -17):
+                    self.assertTrue(any(face_crosses_xy(t, x, y) for t in roof))
+                for z in (1, 10, 22.8, 25.8):
+                    self.assertFalse(any(face_crosses_xy(t, x, z) for t in motor_wall))
+                self.assertTrue(any(face_crosses_xy(t, x, 28) for t in motor_wall))
+            for x, y in [(-2.75, 18), (-6.875, -7.25), (-19.875, 18.75), (-24, 5)]:
                 self.assertFalse(any(face_crosses_xy(t, x, y) for t in triangles))
             wall = [[(x, z, y) for x, y, z in t] for t in triangles if min(v[1] for v in t) > 28]
             for x in (-7.875, 9):

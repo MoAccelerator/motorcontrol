@@ -1,5 +1,5 @@
 {
-  "revision": "r3",
+  "revision": "r4",
   "status": "Fit-test draft. Physical fit unverified.",
   "board_revision": "1.5.0",
   "footprint_mm": [
@@ -42,11 +42,11 @@
     }
   ],
   "sha256": {
-    "tscircuit-nema23-rev-s-grid.step": "7c788edc2066794e14bee7cf8e8e775ab29fad16f42cc5c1df6a530a251f15e6",
-    "tscircuit-nema23-rev-s-grid.stl": "c01036c9de256564ab6d4ec322a23e0682467fc571626918e9bf47b768ccfa5c",
-    "tscircuit-nema23-rev-s-plain.step": "50f9d259d6a34a93a947cd218c39f3d59068d54440217a624f80ebf906cb1169",
-    "tscircuit-nema23-rev-s-plain.stl": "c8dad717d4f83b38d005abd0b35eb731f6d05ed8c50d84510b72b4767de0c54a",
-    "tscircuit-nema23-rev-s-print-plate.3mf": "6c467dbc0434d68a3932ea8680d0c8e74b6b8c19d1d8055c85dcbfa157d54f8c",
+    "tscircuit-nema23-rev-s-grid.step": "b467f099eb90cf99eb7b761295e4557180dd8a4c0e7aca6e1bf32caf3eca6dbd",
+    "tscircuit-nema23-rev-s-grid.stl": "9fd1227468a40fe7079328b039e578c515cb1971f4a5a6025b5251c4e7a6f726",
+    "tscircuit-nema23-rev-s-plain.step": "05ff5678cbe983645c44e3dfac8e2e6b908765e59f0137ccfbf0d8a45e350e55",
+    "tscircuit-nema23-rev-s-plain.stl": "a6bae5cbc83602fc8e61bbe8ac8b769295619f3bf1f07b48758566f13b6ee360",
+    "tscircuit-nema23-rev-s-print-plate.3mf": "18cf72c82fce5845bc508a42d60cacb7ca1fb9d5eb4ad1685dc1bf61a6e5c48a",
     "tscircuit-nema23-rev-s-spacer.step": "a3b9e1d6193dc544999be4283afd3ae462e59d5b2b3487a9dc4978ad766cf8e0",
     "tscircuit-nema23-rev-s-spacer.stl": "c6c62650a4cdb8c8253db7205431e1d0e818907360c072fabf09e2ae2ad44ce3"
   }

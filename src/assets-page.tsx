@@ -184,8 +184,9 @@ function Nema23RevSSection() {
         {" "}{catalog.mounting_pitch_mm.join(" × ")} mm bolt pattern · Fit-test draft
       </p>
       <p className="mt-3 text-sm text-slate-600">
-        Choose one cover and the spacer for the WJ250B terminal with 3.5 mm pitch.
-        Start with the cover offset 1 mm toward USB. Lower it over the unplugged board, then slide it back into alignment.
+        Both covers have a flat top above the WJ250B terminal. With power disconnected,
+        wire the motor first and guide the leads through the side opening.
+        Offset the cover 1 mm toward USB, lower it over the board and slide it back into alignment.
       </p>
       <p className="mt-3 flex flex-wrap gap-3 text-sm">
         <a className={linkClass} href={root + catalog.print_plate} download>Plain cover and spacer (3MF)</a>

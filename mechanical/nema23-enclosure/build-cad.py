@@ -82,12 +82,12 @@ def usb_opening(name):
     )
 
 
-def terminal_bay():
-    x0, y0, _, x1, y1, _ = BOUNDS["J_MOTOR"]
-    # Clear the wire face and all four tabs, including the footprint's
-    # 0.25 mm lateral offset from the WJ250B model. The open bottom clears the lowering path.
-    bay = box(x0 - 1.75, y0 - 10, -1, x1 + 2, y1 + 1.75, TOP + 1)
-    return cq.Workplane(obj=bay).edges("|Z").fillet(1.2).val()
+def wire_exit():
+    x0, y0, _, x1, _, _ = BOUNDS["J_MOTOR"]
+    # The skirt drops over preinstalled leads. Leave the entire roof, its
+    # internal ribs and a continuous band of wall above the terminal intact.
+    slot = box(x0 - 1.75, y0 - 10, -1, x1 + 2, y0 + 3, CEILING - 1.6)
+    return cq.Workplane(obj=slot).edges("|Y and >Z").fillet(1.2).val()
 
 
 def build_tray():
@@ -130,7 +130,7 @@ def build_cover(grid):
                                              cq.Vector(x, y, TOP - 0.6)))
     for name in USB_PORTS:
         cover = cover.cut(usb_opening(name))
-    cover = cover.cut(terminal_bay())
+    cover = cover.cut(wire_exit())
     for name in INDICATORS + BUTTONS:
         cover = cover.cut(cylinder(*center(name), CEILING - RIB - 1, TOP + 1,
                                    2.6 if name in INDICATORS else 3.6))
@@ -183,8 +183,16 @@ def check(tray, cover, grid):
         z = PCB_TOP + 1.73
         no_overlap(case, box(x - 6.35, y, z - 3.9, x + 6.35, y + 20, z + 3.9), name + " plug")
     x0, y0, _, x1, y1, height = BOUNDS["J_MOTOR"]
-    no_overlap(case, box(x0, y0, PCB_TOP + height, x1, y1, TOP + 15), "terminal push tabs")
-    no_overlap(case, box(x0, y0 - 20, PCB_TOP + 1, x1, y1, PCB_TOP + height), "wire access")
+    # The user opens the clamps before fitting the shell. Check the space
+    # over the unpressed tabs and sweep the leads through the drop and slide.
+    no_overlap(case, box(x0, y0, PCB_TOP + height, x1, y1, CEILING - RIB - 0.01),
+               "terminal headroom")
+    no_overlap(cover, box(x0, y0 - 20 - SLIDE, -1, x1, y0 + 1, PCB_TOP + height + 3),
+               "prewired terminal installation")
+    # A sideways slot must never open through the 2 mm roof over the clamp.
+    roof = box(x0 - 1.75, -28 - OUTER - SLIDE + 0.51, CEILING, x1 + 2, y1 + 1.75, TOP)
+    if roof.cut(cover).Volume() > 1e-5:
+        raise ValueError("Missing roof above motor terminal")
     for name in INDICATORS + BUTTONS:
         no_overlap(
             cover, cylinder(*center(name), PCB_TOP + BOUNDS[name][5], TOP + 1, 2), name + " access"

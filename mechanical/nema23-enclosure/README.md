@@ -5,7 +5,7 @@ with the **WJ250B 3.5 mm pitch** motor terminal. The earlier Rev N board with
 the 2.54 mm KF208RA uses the [R2 cover and R1 tray](../../dist/assets/nema23-enclosure/)
 and [their original assembly instructions](https://github.com/tscircuit/motorcontrol/tree/73542393b2bdec1e0e8772adab5c13cb0a07c525/mechanical/nema23-enclosure).
 
-![Rev S enclosure showing the spring clamp bay, two USB-C openings, assembly order, populated board and ribbed roof](../../docs/nema23-enclosure/rev-s.webp)
+![Rev S enclosure showing the flat roof, side wire exit, two USB-C openings, assembly order and ribbed underside](../../docs/nema23-enclosure/rev-s.webp)
 
 ## Choose a cover
 
@@ -34,24 +34,29 @@ The Ø10 mm NJCON 2210631013R00 has a 16.5 mm height envelope in the published
 2. Place the unplugged PCB on the four sleeves, terminal toward the motor
    leads. The PCB underside sits 8 mm above the motor. Check the solder tails
    against the 1.6 mm spacer floor.
-3. Offset the cover **1 mm toward USB** and lower it over the board until
+3. **Connect the motor leads before fitting the cover.** With power disconnected
+   and VM discharged, operate the four [WJ250B](https://www.lcsc.com/product-detail/C8455.html)
+   tabs from above. Route the wires through the 19.25 mm wide side opening.
+   Both covers have a continuous 2 mm roof over the terminal. Remove the cover
+   to operate the spring tabs again.
+4. Offset the cover **1 mm toward USB** and lower it over the board until
    the receptacles line up with the openings. Hold the feet about 0.2 mm
    above the PCB, slide the cover back toward the terminal, then seat it.
    Check both cables seat fully. The flat landing is 0.39 mm ahead of the
    socket mouths. The two 9.94 × 4.51 mm openings include the assembly lift.
-4. Fit replacement screws through the cover, PCB and spacer. Each Ø3.7 mm
+5. Fit replacement screws through the cover, PCB and spacer. Each Ø3.7 mm
    bore has a Ø6.8 mm head pocket with a 0.6 mm entry chamfer. Head seats
    are 15 mm above the motor face. Measure the original seating depth and
    engagement to select the screw length. Verify the stack clamps before
    the screws bottom out.
-5. Check access to the four [WJ250B](https://www.lcsc.com/product-detail/C8455.html)
-   tabs and angled wire entries through the 19.25 mm wide open bay. Its
-   sides clear both the model and the footprint outline, which differ by
-   0.25 mm in X. Check BOOT, RUN and both LEDs through the roof openings.
+6. Confirm the side opening clears the actual wire bends and the skirt does
+   not pinch the leads. Check BOOT, RUN and both LEDs through the roof openings.
 
-This is a fit-test design. The CAD checks cover 149 component envelopes, the
-drop and slide, solder tails, fasteners, terminal access and 12.7 × 7.8 mm
-cable overmolds. The smallest seated clearance is 0.44 mm at the USB opening.
+The CAD checks cover 149 component envelopes on v1.5.0, the drop and slide,
+solder tails, fasteners, wire clearance and 12.7 × 7.8 mm cable overmolds.
+Both exported covers and the spacer also cleared the 131 component envelopes
+on [v1.7.3](https://tscircuit.com/imrishabh18/nema-23-stepper-controller-wago?version=1.7.3#pcb).
+The smallest seated clearance on both boards is 0.44 mm at a USB opening.
 Physical fit, cable seating, an added heatsink and operating temperature need
 a hardware check. The optional bottom encoder is unpopulated.
 
