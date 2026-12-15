@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const elements=new Map();
 function element(id){if(!elements.has(id))elements.set(id,{id,value:'',disabled:false,textContent:'',style:{},replaceChildren(...children){this.children=children;},classList:{toggle(){}},addEventListener(type,fn){this[type]=fn;},getBoundingClientRect(){return {width:640,height:300};},getContext(){return new Proxy({},{get:()=>()=>{}});}});return elements.get(id);}
-const context={document:{getElementById:element,createElement:()=>({}),addEventListener(){},hidden:false},window:{isSecureContext:true,addEventListener(){},devicePixelRatio:1},navigator:{serial:{addEventListener(){}}},ResizeObserver:class{observe(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,TextDecoder,console};
+const context={BoardControls:require("../dist/board-controls.js"),document:{getElementById:element,createElement:()=>({}),addEventListener(){},hidden:false},window:{isSecureContext:true,addEventListener(){},devicePixelRatio:1},navigator:{serial:{addEventListener(){}}},ResizeObserver:class{observe(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,TextDecoder,console};
 vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../dist/app.js','utf8'),context);
 const run=code=>vm.runInContext(code,context);
 const telemetry={type:'telemetry',protocol:3,threshold_c:45,temperature_c:25,device_name:'<Left motor>',usb_name:'<Left motor>',device_id:'test123',usb_name_supported:true,motor_enabled:false};
@@ -77,7 +77,7 @@ function receiveKit(fields) {
 vm.runInContext(kitScript, context);
 assert.equal(step(), "connect");
 assert.equal(element("mode").value, "steps");
-assert.equal(element("steps").value, "50");
+assert.equal(element("steps").value, "20");
 assert.equal(element("speed").value, "40");
 receiveKit({ motor_power_ready: false });
 assert.equal(step(), "power");
@@ -88,7 +88,7 @@ receiveKit({ motor_power_ready: true });
 assert.equal(step(), "move");
 assert.equal(element("start").disabled, false);
 receiveKit({ motor_power_ready: true, motor_enabled: true });
-receiveKit({ motor_power_ready: true, steps_executed: 50, stop_reason: "Step move complete" });
+receiveKit({ motor_power_ready: true, steps_executed: 20, stop_reason: "Step move complete" });
 assert.equal(step(), "done");
 run("lastSeen=0;controls()");
 assert.equal(step(), "connect");

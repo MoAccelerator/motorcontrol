@@ -1,35 +1,53 @@
 import { SiteHeader } from "./site-header";
-import { enclosureCatalog } from "./enclosure-catalog";
+import {
+  nema14EnclosureCatalog,
+  nema17SingleShellCatalog,
+  nema17ThinRoofCatalog,
+  nema23EnclosureCatalog,
+  nema23RevSCatalog,
+} from "./enclosure-catalog";
 import type { EnclosurePart } from "./enclosure-catalog";
 
 const linkClass = "text-blue-700 underline";
-const assetRoot = "assets/nema17-enclosure/";
 
-function EnclosurePartRow({ part }: { part: EnclosurePart }) {
+function EnclosurePartRow({
+  part,
+  root,
+  idPrefix,
+  dimensions,
+}: {
+  part: EnclosurePart;
+  root: string;
+  idPrefix: string;
+  dimensions: string;
+}) {
+  const previewId = `${idPrefix}-preview-${part.id}`;
   return (
-    <li className="px-4 py-3" id={`enclosure-${part.id}`}>
+    <li className="px-4 py-3" id={`${idPrefix}-${part.id}`}>
       <h3 className="text-sm font-semibold">{part.title}</h3>
       <p className="mt-1 text-xs text-slate-600">
-        42 × 42 × {part.height_mm} mm · Ø3.6 mm bores. {part.notes}
+        {dimensions} {part.notes}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-        <a className={linkClass} href={assetRoot + part.stl} download>
+        <a className={linkClass} href={root + part.stl} download>
           STL · {part.title}
         </a>
-        <a className={linkClass} href={assetRoot + part.step} download>
-          STEP · {part.title}
-        </a>
+        {part.step && (
+          <a className={linkClass} href={root + part.step} download>
+            STEP · {part.title}
+          </a>
+        )}
         <button
           type="button"
           className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm hover:bg-slate-50"
           data-enclosure-preview={part.id}
           aria-expanded="false"
-          aria-controls={`enclosure-preview-${part.id}`}
+          aria-controls={previewId}
         >
           Preview
         </button>
       </div>
-      <div id={`enclosure-preview-${part.id}`} className="mt-3" hidden>
+      <div id={previewId} className="mt-3" hidden>
         <div
           data-enclosure-model=""
           className="relative h-64 overflow-hidden rounded-md border border-slate-200 bg-white sm:h-80"
@@ -46,64 +64,184 @@ function EnclosurePartRow({ part }: { part: EnclosurePart }) {
   );
 }
 
-function EnclosureSection() {
+function Nema17SingleShellSection() {
+  const catalog = nema17SingleShellCatalog;
+  const root = "assets/nema17-single-shell/";
   return (
-    <section aria-labelledby="enclosure-heading" className="mt-5">
-      <h2
-        id="enclosure-heading"
-        className="text-2xl font-semibold tracking-tight"
-      >
-        NEMA17 controller enclosure
+    <section aria-labelledby="nema17-single-shell-heading" className="mt-5">
+      <h2 id="nema17-single-shell-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA17 single-shell enclosure
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        42 × 42 mm · 31 mm bolt pitch · PCB v{enclosureCatalog.board_revision}{" "}
-        fit-test draft. Confirm the actual board and motor before printing a
-        batch.
+        {catalog.footprint_mm.join(" × ")} × 14.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
       </p>
       <p className="mt-3 text-sm text-slate-600">
-        For a flat outer face, choose <strong>Plain top cover</strong>. Print
-        its exterior face down; inspect the slicer before adding supports. The
-        bottom housing replaces the old spacer.
+        The r5 cover surrounds both USB-C sockets. The r3 spacer sits below the PCB.
+        Start with the cover offset 1 mm toward USB. Lower it over the unplugged board, then slide it back into bolt alignment before fastening.
       </p>
-      <ul
-        aria-label="NEMA17 enclosure parts"
-        className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
-      >
-        {enclosureCatalog.parts.map((part) => (
-          <EnclosurePartRow key={part.id} part={part} />
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href={root + "full-usb-surround.png"}>Compare assembled and exploded views</a>
+        <a className={linkClass} href={root + catalog.assembly_step} download>Download assembled STEP</a>
+      </p>
+      <ul aria-label="NEMA17 single-shell parts" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow key={part.id} part={part} root={root} idPrefix="nema17-single-shell"
+            dimensions={`${(part.footprint_mm ?? catalog.footprint_mm).join(" × ")} × ${part.height_mm} mm.`} />
         ))}
       </ul>
       <p className="mt-3 flex flex-wrap gap-3 text-sm">
-        <a
-          className={linkClass}
-          href={assetRoot + "tscircuit-nema17-sticker-v6.pdf"}
-          download
-        >
+        <a className={linkClass} href="assets/nema17-label/tscircuit-nema17-sticker-v6.pdf" download>
           Label PDF
         </a>
-        <a
-          className={linkClass}
-          href={assetRoot + "tscircuit-nema17-sticker-sheet-v6.pdf"}
-          download
-        >
+        <a className={linkClass} href="assets/nema17-label/tscircuit-nema17-sticker-sheet-v6.pdf" download>
           60-up label sheet PDF
         </a>
         <a
           className={linkClass}
-          href="https://github.com/tscircuit/motorcontrol/tree/main/mechanical/nema17-enclosure"
+          href="https://github.com/tscircuit/motorcontrol/tree/main/mechanical/nema17-flat-top-enclosure"
         >
-          Native CadQuery source
-        </a>
-        <a
-          className={linkClass}
-          href="https://tscircuit-nema17-enclosure.anassoftwaredev.chatgpt.site/"
-        >
-          Full assembly viewer
+          Native CadQuery source and fit notes
         </a>
       </p>
-      <p className="mt-3 text-xs text-slate-600">
-        These STEP/STL files are unchanged v4 CAD exports. Their native CadQuery
-        model remains the source for geometry.
+    </section>
+  );
+}
+
+function Nema17ThinRoofSection() {
+  const catalog = nema17ThinRoofCatalog;
+  return (
+    <section aria-labelledby="nema17-thin-roof-heading" className="mt-5">
+      <h2 id="nema17-thin-roof-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA17 {catalog.footprint_mm.join(" × ")} mm flat-top covers
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        PCB v{catalog.board_revision} · {catalog.mounting_pitch_mm} mm bolt pitch · Fit-test draft
+      </p>
+      <p className="mt-3 text-sm text-slate-600">
+        These covers follow the PCB’s 45° corners and have a continuous roof over the LEDs for clear polycarbonate.
+        Print with the flat outer face on the bed.
+      </p>
+      <ul aria-labelledby="nema17-thin-roof-heading" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow key={part.id} part={part} root="assets/nema17-thin-roof/" idPrefix="nema17-thin-roof"
+            dimensions={`${catalog.footprint_mm.join(" × ")} × ${part.height_mm} mm.`} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Nema14EnclosureSection() {
+  const catalog = nema14EnclosureCatalog;
+  const footprint = catalog.footprint_mm.join(" × ");
+  return (
+    <section aria-labelledby="nema14-enclosure-heading" className="mt-5">
+      <h2 id="nema14-enclosure-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA14 WAGO controller enclosure
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        {footprint} mm motor footprint · {catalog.mounting_pitch_mm} mm bolt pitch · Fit-test draft
+      </p>
+      <ul
+        aria-label="NEMA14 WAGO enclosure parts"
+        className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
+      >
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow
+            key={part.id}
+            part={part}
+            root="assets/nema14-enclosure/"
+            idPrefix="nema14-enclosure"
+            dimensions={`${part.footprint_mm?.join(" × ") ?? footprint} × ${part.height_mm} mm.`}
+          />
+        ))}
+      </ul>
+      <p className="mt-3 text-sm text-slate-600">
+        The USB-C collars project 3.05 mm past two motor edges. They fit the
+        modeled 12.7 × 7.8 mm plug bodies. The rear bay gives access to the
+        WAGO push tabs with the cover installed.{" "}
+        <a
+          className={linkClass}
+          href="https://github.com/tscircuit/motorcontrol/tree/main/mechanical/nema14-enclosure"
+        >
+          Native FreeCAD model and fit notes
+        </a>
+      </p>
+    </section>
+  );
+}
+
+function Nema23RevSSection() {
+  const catalog = nema23RevSCatalog;
+  const root = "assets/nema23-rev-s/";
+  return (
+    <section aria-labelledby="nema23-rev-s-heading" className="mt-5">
+      <h2 id="nema23-rev-s-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA23 WAGO-style enclosure · Rev S
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        PCB v{catalog.board_revision} · {catalog.footprint_mm.join(" × ")} × 30.1 mm assembled ·
+        {" "}{catalog.mounting_pitch_mm.join(" × ")} mm bolt pattern · Fit-test draft
+      </p>
+      <p className="mt-3 text-sm text-slate-600">
+        Both covers have a flat top above the WJ250B terminal. With power disconnected,
+        wire the motor first and guide the leads through the side opening.
+        Offset the cover 1 mm toward USB, lower it over the board and slide it back into alignment.
+      </p>
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href={root + catalog.print_plate} download>Plain cover and spacer (3MF)</a>
+        <a className={linkClass} href="https://tscircuit.com/imrishabh18/nema-23-stepper-controller-wago?version=1.5.0#pcb">PCB layout</a>
+        <a className={linkClass} href="https://github.com/tscircuit/motorcontrol/tree/main/mechanical/nema23-enclosure">Fit notes and CAD source</a>
+      </p>
+      <ul aria-labelledby="nema23-rev-s-heading" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow key={part.id} part={part} root={root} idPrefix="nema23-rev-s"
+            dimensions={`${(part.footprint_mm ?? catalog.footprint_mm).join(" × ")} × ${part.height_mm} mm.`} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Nema23EnclosureSection() {
+  const catalog = nema23EnclosureCatalog;
+  const footprint = catalog.footprint_mm.join(" × ");
+  return (
+    <section aria-labelledby="nema23-enclosure-heading" className="mt-5">
+      <h2 id="nema23-enclosure-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA23 WAGO-style controller enclosure · Rev N
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        For the PCB marked REV N / PROTOTYPE, v{catalog.board_revision}. Assembled size{" "}
+        {footprint} × 26.9 mm. Rear bolt pattern {catalog.mounting_pitch_mm.join(" × ")} mm.
+        Physical fit is unverified.
+      </p>
+      <p className="mt-3 text-sm">
+        <a className={linkClass} href={"assets/nema23-enclosure/" + catalog.print_plate} download>
+          Download both parts arranged for printing (3MF)
+        </a>
+      </p>
+      <ul
+        aria-label="NEMA23 enclosure parts"
+        className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
+      >
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow
+            key={part.id}
+            part={part}
+            root="assets/nema23-enclosure/"
+            idPrefix="nema23-enclosure"
+            dimensions={`${footprint} × ${part.height_mm} mm.`}
+          />
+        ))}
+      </ul>
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href="https://tscircuit.com/imrishabh18/nema-23-stepper-controller?version=1.4.27#pcb">
+          PCB layout
+        </a>
+        <a className={linkClass} href="https://github.com/tscircuit/motorcontrol/tree/6ee5f9df746d5c56fac4f6b3d0d1657d905501a8/mechanical/nema23-enclosure">
+          Assembly drawing, fasteners and CAD source
+        </a>
       </p>
     </section>
   );
@@ -224,10 +362,13 @@ export function AssetsPage() {
         <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
           <h1 className="text-2xl font-semibold tracking-tight">Assets</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Download printable motor spacers and the NEMA17 controller
-            enclosure.
+            Download printable motor spacers and controller enclosures.
           </p>
-          <EnclosureSection />
+          <Nema17SingleShellSection />
+          <Nema17ThinRoofSection />
+          <Nema14EnclosureSection />
+          <Nema23RevSSection />
+          <Nema23EnclosureSection />
           <SpacerSection />
         </main>
         <SpacerTemplate />

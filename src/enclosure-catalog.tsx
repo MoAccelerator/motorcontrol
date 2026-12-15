@@ -1,68 +1,245 @@
 export type EnclosurePart = {
-  id: "plain" | "sticker" | "bottom";
+  id: "top" | "bottom" | "plain" | "grid" | "plain-2mm" | "grid-2mm";
   title: string;
   stl: string;
-  step: string;
+  step?: string;
   notes: string;
   height_mm: number;
+  footprint_mm?: readonly [number, number];
 };
-export type EnclosureCatalog = {
+export type EnclosureCatalog<Pitch extends number | readonly [number, number] = number> = {
   revision: string;
   status: string;
   board_revision: string;
   footprint_mm: readonly [number, number];
-  mounting_pitch_mm: number;
+  mounting_pitch_mm: Pitch;
+  print_plate?: string;
+  assembly_step?: string;
   parts: readonly EnclosurePart[];
   sha256: Record<string, string>;
 };
 
-// Reviewed v4 exports from the shared enclosure viewer. The source of the
-// parametric solids remains mechanical/nema17-enclosure/build-cad.py (CadQuery).
-export const enclosureCatalog: EnclosureCatalog = {
-  revision: "v4",
-  status: "Fit-test draft; physical fit unverified",
-  board_revision: "1.0.57",
+export const nema14EnclosureCatalog: EnclosureCatalog = {
+  revision: "r5",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "2.0.0-dev.11",
+  footprint_mm: [35.2, 35.2],
+  mounting_pitch_mm: 26,
+  parts: [
+    {
+      id: "top",
+      title: "Flat top cover with USB-C braces and WAGO access",
+      stl: "tscircuit-nema14-wago-top-r5.stl",
+      step: "tscircuit-nema14-wago-top-r5.step",
+      notes: "Two flush USB-C plug collars, an open WAGO service bay, and four equal-depth Ø6.4 mm screw pockets.",
+      footprint_mm: [38.25, 38.25],
+      height_mm: 13.55,
+    },
+    {
+      id: "bottom",
+      title: "Bottom housing with WAGO pin relief",
+      stl: "tscircuit-nema14-wago-bottom-r2.stl",
+      step: "tscircuit-nema14-wago-bottom-r2.step",
+      notes: "3.5 mm deep WAGO pin pocket, Ø22.6 mm center opening and four Ø6.2 mm bolt holes.",
+      height_mm: 5.8,
+    },
+  ],
+  sha256: {
+    "tscircuit-nema14-wago-top-r5.stl":
+      "3950c5d4227e44804184e94f950704d8606c70066107f683888878314438802e",
+    "tscircuit-nema14-wago-top-r5.step":
+      "03d5baff10a21c012a499a93d5640c7e734364ec5212f56bac673b013d8d7d62",
+    "tscircuit-nema14-wago-bottom-r2.stl":
+      "a61e4fd7f3ef5ec6872272e5f3ea574f24e3ee1ea56e8f4b2e931b54b140b04e",
+    "tscircuit-nema14-wago-bottom-r2.step":
+      "b614225fbcb16744b877e7127d93c58fa728f5d8ecd4a517f19d880e5160751f",
+  },
+};
+
+// Exports from mechanical/nema17-flat-top-enclosure/build-cad.py (CadQuery).
+export const nema17SingleShellCatalog: EnclosureCatalog = {
+  revision: "r5",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "1.0.58",
+  footprint_mm: [45.3, 46.32],
+  mounting_pitch_mm: 31,
+  assembly_step: "tscircuit-nema17-single-shell-assembly-r5.step",
+  parts: [
+    {
+      id: "top",
+      title: "Cover with enclosed USB-C openings",
+      stl: "tscircuit-nema17-single-shell-cover-r5.stl",
+      step: "tscircuit-nema17-single-shell-cover-r5.step",
+      notes: "The four M3 pockets have chamfered openings. Their flat seats sit 10.6 mm above the motor face for 45 mm bolts. Each indicator has a Ø3 mm side hole and a Ø1.5 mm top hole. Print with the flat outer face down.",
+      height_mm: 14.15,
+    },
+    {
+      id: "bottom",
+      title: "Low motor-side spacer",
+      stl: "tscircuit-nema17-single-shell-tray-r3.stl",
+      step: "tscircuit-nema17-single-shell-tray-r3.step",
+      notes: "The four sleeves support the underside of the PCB. Fits the r4 and r5 covers. Print with the motor face down.",
+      footprint_mm: [42.3, 42.32],
+      height_mm: 3.4,
+    },
+  ],
+  sha256: {
+    "tscircuit-nema17-single-shell-assembly-r5.step":
+      "79d40c787b00158bd6842f146bdd35d24fd70745922e14ebaa6136be0247287e",
+    "tscircuit-nema17-single-shell-cover-r5.step":
+      "8404c0408c960723581caaa853bc36f6367b13d951e70c22c307ed6387e22d22",
+    "tscircuit-nema17-single-shell-cover-r5.stl":
+      "3d357a910a1d7a07aff4e54ab6e860ae319ca19de256adb93c3b688eed18c754",
+    "tscircuit-nema17-single-shell-tray-r3.step":
+      "e1dacb5cfcc4d180d911430609f039db74b15b1f531734609f46874ad8ca58d1",
+    "tscircuit-nema17-single-shell-tray-r3.stl":
+      "129372d442c9592d9a75687f94c1b310e1f7516c1fee4ae407b0bb5a90c71f94",
+  },
+};
+
+export const nema17ThinRoofCatalog: EnclosureCatalog = {
+  revision: "r2",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "1.0.58",
   footprint_mm: [42, 42],
   mounting_pitch_mm: 31,
   parts: [
     {
       id: "plain",
-      title: "Plain top cover · no sticker recess",
-      stl: "tscircuit-nema17-top-laser-v4.stl",
-      step: "tscircuit-nema17-top-laser-v4.step",
-      notes:
-        "Flat outer face for a fit-test print or UV laser marking. Bolt counterbores remain.",
-      height_mm: 6.8,
+      title: "Plain cover with 0.54 mm roof",
+      stl: "NEMA17-PCB-chamfer-0.54mm-roof-plain.stl",
+      notes: "Smooth underside.",
+      height_mm: 9.3,
     },
     {
-      id: "sticker",
-      title: "Top cover · sticker pocket",
-      stl: "tscircuit-nema17-top-sticker-v4.stl",
-      step: "tscircuit-nema17-top-sticker-v4.step",
-      notes: "38.7 × 19.65 × 0.3 mm pocket for the 38.1 × 19.05 mm label.",
-      height_mm: 6.8,
+      id: "grid",
+      title: "Grid-reinforced cover with 0.54 mm roof",
+      stl: "NEMA17-PCB-chamfer-0.54mm-roof-grid.stl",
+      notes: "Diagonal ribs are 0.60 mm wide and 2.16 mm deep, with 8 mm square openings.",
+      height_mm: 9.3,
     },
     {
-      id: "bottom",
-      title: "Bottom housing",
-      stl: "tscircuit-nema17-bottom-v4.stl",
-      step: "tscircuit-nema17-bottom-v4.step",
-      notes: "Continuous exterior wall under the JST; replaces the old spacer.",
-      height_mm: 3.4,
+      id: "plain-2mm",
+      title: "Plain cover with 2 mm roof",
+      stl: "NEMA17-PCB-chamfer-2.00mm-roof-plain.stl",
+      notes: "Smooth underside.",
+      height_mm: 9.3,
+    },
+    {
+      id: "grid-2mm",
+      title: "Grid-reinforced cover with 2 mm roof",
+      stl: "NEMA17-PCB-chamfer-2.00mm-roof-grid.stl",
+      notes: "Diagonal ribs are 0.60 mm wide and 0.70 mm deep, with 8 mm square openings.",
+      height_mm: 9.3,
     },
   ],
   sha256: {
-    "tscircuit-nema17-top-laser-v4.stl":
-      "c6edc6291160e573b50c82c2f782bb0e6cdeae4c79ec4d9863201fb49f185fc6",
-    "tscircuit-nema17-top-laser-v4.step":
-      "72faa556a7152028e2167c3ed1b2e2e2f182ed211caa9ebf183653032e2435ec",
-    "tscircuit-nema17-top-sticker-v4.stl":
-      "651e5949a4034f23cfee416a06d09ef5fe59d66011fb385bc172d6e05c4df4c4",
-    "tscircuit-nema17-top-sticker-v4.step":
-      "dc9e34c2bb9834f812cebb56aa3a3bdf58ba7caddbc7daba38fdf295f672bd91",
-    "tscircuit-nema17-bottom-v4.stl":
-      "d17903ea9095163b85c737f05c5df93049944c757ce978f0401f665bb34e1100",
-    "tscircuit-nema17-bottom-v4.step":
-      "092caf0026f08dbe3ef6dc612e584d34a99421d3b1a68902f10ed790d83e1135",
+    "NEMA17-PCB-chamfer-0.54mm-roof-plain.stl":
+      "99938ba5f92fd8e77912ac8d7dc52e7fc86c2aba19ffddb2cd41023787a690af",
+    "NEMA17-PCB-chamfer-0.54mm-roof-grid.stl":
+      "89b9e5c94df11c803225e5bbc50f5b671041cb7cde2f837f469b406b06adc7ba",
+    "NEMA17-PCB-chamfer-2.00mm-roof-plain.stl":
+      "cc57591d6e35b212cc840678fa0ce4b6bc610d74269fb93d87133775ed8f585b",
+    "NEMA17-PCB-chamfer-2.00mm-roof-grid.stl":
+      "42ed0e59f9ba5cebd8d53511c0392163e6379e53b9d14b582795de926b11ff15",
   },
+};
+
+export const nema23RevSCatalog: EnclosureCatalog<readonly [number, number]> = {
+  revision: "r4",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "1.5.0",
+  footprint_mm: [60.2, 60.45],
+  mounting_pitch_mm: [50, 32],
+  print_plate: "tscircuit-nema23-rev-s-print-plate.3mf",
+  parts: [
+    {
+      id: "plain-2mm",
+      title: "Plain cover with 2 mm roof",
+      stl: "tscircuit-nema23-rev-s-plain.stl",
+      step: "tscircuit-nema23-rev-s-plain.step",
+      notes: "Smooth underside with 2 mm above the modeled capacitor. Print flat roof down.",
+      height_mm: 29.8,
+    },
+    {
+      id: "grid-2mm",
+      title: "Grid-reinforced cover with 2 mm roof",
+      stl: "tscircuit-nema23-rev-s-grid.stl",
+      step: "tscircuit-nema23-rev-s-grid.step",
+      notes: "Diagonal ribs leave 1.3 mm above the modeled capacitor. Print flat roof down.",
+      height_mm: 29.8,
+    },
+    {
+      id: "bottom",
+      title: "Inset motor-side spacer",
+      stl: "tscircuit-nema23-rev-s-spacer.stl",
+      step: "tscircuit-nema23-rev-s-spacer.step",
+      notes: "Fits either Rev S cover. Print motor face down.",
+      footprint_mm: [55.8, 55.8],
+      height_mm: 8,
+    },
+  ],
+  sha256: {
+    "tscircuit-nema23-rev-s-grid.step":
+      "b467f099eb90cf99eb7b761295e4557180dd8a4c0e7aca6e1bf32caf3eca6dbd",
+    "tscircuit-nema23-rev-s-grid.stl":
+      "9fd1227468a40fe7079328b039e578c515cb1971f4a5a6025b5251c4e7a6f726",
+    "tscircuit-nema23-rev-s-plain.step":
+      "05ff5678cbe983645c44e3dfac8e2e6b908765e59f0137ccfbf0d8a45e350e55",
+    "tscircuit-nema23-rev-s-plain.stl":
+      "a6bae5cbc83602fc8e61bbe8ac8b769295619f3bf1f07b48758566f13b6ee360",
+    "tscircuit-nema23-rev-s-print-plate.3mf":
+      "18cf72c82fce5845bc508a42d60cacb7ca1fb9d5eb4ad1685dc1bf61a6e5c48a",
+    "tscircuit-nema23-rev-s-spacer.step":
+      "a3b9e1d6193dc544999be4283afd3ae462e59d5b2b3487a9dc4978ad766cf8e0",
+    "tscircuit-nema23-rev-s-spacer.stl":
+      "c6c62650a4cdb8c8253db7205431e1d0e818907360c072fabf09e2ae2ad44ce3",
+  },
+};
+
+export const nema23EnclosureCatalog: EnclosureCatalog<readonly [number, number]> = {
+  revision: "r2",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "1.4.27",
+  footprint_mm: [60.2, 60.2],
+  mounting_pitch_mm: [50, 32],
+  print_plate: "tscircuit-nema23-wago-print-plate-r2.3mf",
+  parts: [
+    {
+      id: "top",
+      title: "Flat cover",
+      stl: "tscircuit-nema23-wago-cover-r2.stl",
+      step: "tscircuit-nema23-wago-cover-r2.step",
+      notes: "Open spring-clamp bay, two USB-C openings and recessed M3 screw seats. Print with the flat outer face down.",
+      height_mm: 17.3,
+    },
+    {
+      id: "bottom",
+      title: "Motor-side tray",
+      stl: "tscircuit-nema23-wago-tray-r1.stl",
+      step: "tscircuit-nema23-wago-tray-r1.step",
+      notes: "Supports the PCB 8 mm above the motor, with space for solder tails and a Ø24 mm center opening. Print with the motor face down.",
+      height_mm: 9.5,
+    },
+  ],
+  sha256: {
+    "tscircuit-nema23-wago-cover-r2.stl":
+      "f30ced0607fa390150cab559cd6d6ab913512c5bb8e378dd7d8ee571772202ac",
+    "tscircuit-nema23-wago-cover-r2.step":
+      "6f5de8f4bdd8ba1b9551b7f1538119207978874cb985420ba524de497593bd20",
+    "tscircuit-nema23-wago-tray-r1.stl":
+      "d94f34e833e2bd064a55481f3df7c094bc84efc194300ac4f0d1670a957ef087",
+    "tscircuit-nema23-wago-tray-r1.step":
+      "61406320e76bb4ec8840bb4f8c7c78f5d2a8ddcfef2df2f264091a26ee5e9fa5",
+    "tscircuit-nema23-wago-print-plate-r2.3mf":
+      "b1e4d6802eb03354716ef0347599c969a02cd455e456da13c34032d1c0d8e14e",
+  },
+};
+
+export const enclosureCatalogs = {
+  "nema17-single-shell": nema17SingleShellCatalog,
+  "nema17-thin-roof": nema17ThinRoofCatalog,
+  "nema14-enclosure": nema14EnclosureCatalog,
+  "nema23-rev-s": nema23RevSCatalog,
+  "nema23-enclosure": nema23EnclosureCatalog,
 };

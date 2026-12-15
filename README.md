@@ -1,12 +1,20 @@
 # Motor driver firmware
 
-**All three retained board generations have separate native C targets.** See the [firmware target directory](firmware-c/boards/README.md): second-generation NEMA17/DRV8847, latest NEMA17/DRV8825 (PCB 1.0.42), and NEMA23/DRV8452 (PCB 1.3.2). The oldest ordered NEMA17 board is retired. The latest NEMA17 target remains the default and retains its existing behavior. Build and flash the matching UF2 using the [native installation guide](firmware-c/README.md). All targets use the existing public dashboard and gantry protocol. The sections below describe retained MicroPython firmware as a migration reference.
+For the NEMA23 WAGO board marked **REV N / PROTOTYPE**, use the [DRV8462 firmware and bring-up guide](firmware-c/boards/nema23-drv8462-1.4.27/README.md). The earlier NEMA23 PCB 1.3.2 uses the DRV8452 image. The [native target directory](firmware-c/boards/README.md) lists all stepper boards, build selectors and USB identities. The sections below cover the dashboard and the legacy MicroPython migration reference.
 
 The [NEMA8 dual-USB-C bench firmware](firmware-c/nema8/) runs on the CH32X035F8U6 and controls its TMC2209 over a USB serial terminal.
 
 MicroPython motor-control firmware with a Web Serial dashboard. Motion and safety logic are separated from driver chips, board wiring, and MCU services so additional hardware can reuse the controller and protocol.
 
-[Get started](https://motorcontrol.tscircuit.com) · [Motor bench](https://motorcontrol.tscircuit.com/motor-bench.html) · [Porting guide](docs/architecture.md) · [Serial protocol](docs/protocol.md)
+[Motors](https://motorcontrol.tscircuit.com) · [Firmware](https://motorcontrol.tscircuit.com/firmware.html) · [Porting guide](docs/architecture.md) · [Serial protocol](docs/protocol.md)
+
+## Website
+
+The home page is the **Motors** app: press Auto Detect (or NEMA17 / NEMA23), and each connected motor gets a card with Jog (the default), Step and Spin controls, a live temperature graph, its commanded step position and the colour of the board's status light. Every motor has its own keyboard keys, shown on its two move buttons: motors take Left/Right, Up/Down, Shift+Left/Right, Shift+Up/Down, W/S and A/D in the order they are added. The ⋯ menu on a card changes the keys (including a custom pair; the last three custom pairs are remembered), the ramp time, the microstepping and the motor voltage, and can show the coil currents under the temperature. Space or Esc stops every motor. While no motor is connected, the connect screen shows a link to the [setup video](https://www.youtube.com/watch?v=YNoK7rbiVIM) with its thumbnail (`dist/assets/howto-video.jpg`), and **Instructions** in the header opens the same video from every page. Motor power is requested from the USB-C supply the first time a motor is moved; failures show as a toast and as red text on that motor's card. **Firmware** is the same app at `firmware.html`: it compares each motor with the images in [`dist/firmware/`](dist/firmware/manifest.json) and installs an update through the board's RPI-RP2 drive, or through the native updater inside Motorcontrol Desktop.
+
+The app lives in [`src/app/`](src/app/) and is bundled into the committed `dist/motors.js` and `dist/motors.css` by `npm run build:app`, which also copies the NEMA17 images from `desktop/images/`. `npm run test:app` runs its device logic against the built-in simulator. To try the page with no hardware, press **Simulated Motor** on the connect screen. That button is the only way a simulated motor appears: Auto Detect and the NEMA buttons only ever look at real USB devices.
+
+The earlier dashboards ([Motor bench](https://motorcontrol.tscircuit.com/motor-bench.html), single stepper jog, the two- and three-axis gantries and BLDC) keep their URLs and are listed under **More → Legacy pages**. Multi-axis moves, homing, saved positions and BLDC control are only there.
 
 [Stall-testing record](stall-testing/README.md): fixture procedure, original recordings, model validation and incomplete mounted-XY homing attempts.
 
@@ -108,13 +116,23 @@ CI runs host tests, JavaScript checks, and firmware staging. Host tests exercise
 
 ## Dashboard deployment
 
-The Assets page also has a **NEMA17 controller enclosure** section with the
-flat plain top, distinct sticker-pocket top, and bottom housing.
-Each part has STEP/STL downloads and a real rotatable CAD preview, with text
-status and working download links when WebGL is unavailable. The plain top has no sticker indentation.
-See [`mechanical/nema17-enclosure/`](mechanical/nema17-enclosure/) for native CAD
-source, rebuilding, dimensions and fit-test notes. These are the existing v4
-fit-study parts for PCB v1.0.57; physical fit is not yet verified.
+The [Assets page](https://motorcontrol.tscircuit.com/assets.html) offers printable
+backface spacers, enclosure STEP and STL files, and rotatable previews.
+
+The [NEMA17 single-shell enclosure](mechanical/nema17-flat-top-enclosure/) fits
+PCB v1.0.58. It has a full-height cover, an inset motor-side tray, round LED
+openings and four recessed M3 seats for 45 mm bolts.
+
+The [NEMA14 WAGO enclosure](mechanical/nema14-enclosure/) has a 35.2 × 35.2 mm
+motor interface, two USB-C plug collars, an open WAGO service bay, and a bottom
+housing with a pin pocket and Ø22.6 mm center opening. Both parts have STEP
+and STL downloads and rotatable 3D previews.
+
+The [NEMA23 Rev S enclosure](mechanical/nema23-enclosure/) fits the v1.5.0
+board with a 3.5 mm pitch WJ250B spring terminal. Choose a plain or grid-reinforced
+2 mm roof and the inset spacer for the 50 × 32 mm rear screw pattern. Connect
+the leads before closing the flat top and route them through the side opening. For the
+earlier 2.54 mm pitch KF208RA board, use the [Rev N downloads](dist/assets/nema23-enclosure/).
 
 The editable page is `src/assets-page.tsx`, and its typed enclosure catalog is
 `src/enclosure-catalog.tsx`. Preview controls remain in `src/enclosure-assets.ts`.

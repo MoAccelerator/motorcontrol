@@ -6,7 +6,7 @@ The companion opens a private loopback address in your default browser and serve
 
 ## Firmware
 
-Stop the motor, disconnect dashboards, unplug PWR and connect only the target board by DATA. Under **Firmware**, select **Identify controller**, check the device ID and proposed version, then **Install firmware**. The updater checks the bundled SHA-256, requires an acknowledged stop, sends the native bootloader command, and writes to the single newly mounted RP2040 drive. Leave other USB devices in place throughout the update. It verifies the original device ID, board profile, firmware version and build fingerprint over serial after restart. Keep PWR disconnected if verification fails. For recovery, use the Firmware page's instructions and the correct UF2 for the physical PCB.
+Unplug PWR and connect only the target board by DATA. On the **Firmware** page, connect the motor, select **Update**, then **Start update**. The page releases every controller it holds before handing the update to the native process. The updater checks the bundled SHA-256, requires an acknowledged stop, sends the native bootloader command, and writes to the single newly mounted RP2040 drive. Leave other USB devices in place throughout the update. It verifies the original device ID, board profile, firmware version and build fingerprint over serial after restart. Keep PWR disconnected if verification fails. For recovery, use the Firmware page's instructions and the correct UF2 for the physical PCB.
 
 The updater matches the running native NEMA17 firmware profile. It cannot identify a blank board, an incorrectly provisioned board, or a board running unrelated firmware. Use the documented physical PCB target and manual installation in those cases. The BLDC and gantry dashboards remain available for normal operation.
 
@@ -14,7 +14,7 @@ The updater matches the running native NEMA17 firmware profile. It cannot identi
 | --- | --- |
 | rp2040_drv8825 | PCB 1.0.42, native.yml artifact 14400250000 at b561ae0 |
 | rp2040_drv8847 | Older NEMA17, native.yml artifact 14399773851 at b561ae0 |
-| rp2040_drv8825_pd | DRV8825 with PD sensing, 1.0.23 UF2 from [the hardware-tested firmware change](https://github.com/tscircuit/motorcontrol/pull/41) at ac88b95 |
+| rp2040_drv8825_pd | DRV8825 with PD sensing, 1.0.25 UF2 with idle holding from [the firmware source](https://github.com/tscircuit/motorcontrol/commit/67b3717b1e5e2b25ab9a6768f9b75c454d69f589) |
 
 The exact source commits, hashes and expected build IDs are in [images/manifest.json](images/manifest.json). When refreshing an image, update the manifest and run the tests. A newer running version is protected against downgrade. The application icon and wordmark come from [tscircuit/design](https://github.com/tscircuit/design/tree/4ec8d68a5a13c182842fd61ece1686e178d7ad20/ts-logo).
 
