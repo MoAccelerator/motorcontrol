@@ -337,6 +337,10 @@ static void command(void)
     } else if (matches(cmd, "identify", true)) {
         identifying = true;
         identify_until = SysTick->CNT + Ticks_from_Us(1000000);
+    } else if (matches(cmd, "driver_status", true)) {
+        if (mode != IDLE) error = "Stop the motor before probing the driver";
+        else if (!board_pd_ready(vm_mv)) error = "USB-PD motor supply is not ready";
+        else if (!tmc2209_online()) error = "TMC2209 UART did not answer";
     } else if (matches(cmd, "bootloader", true)) {
         disable_driver("Stopped by user");
         if (vm_mv < 0 || vm_mv >= 1000) error = "Disconnect PWR before flashing firmware";
@@ -433,7 +437,8 @@ int main(void)
             driver_at = now;
             driver_fault = !tmc2209_online();
         }
-        if (rebooting && (int32_t)(now - boot_at) >= 0) {
+        if (rebooting && (int32_t)(now - boot_at) >= 0 &&
+            (tx_offset == tx_length || now - boot_at >= Ticks_from_Us(1000000))) {
             USBFS->BASE_CTRL = 0;
             AFIO->CTLR &= ~USB_IOEN;
             Delay_Ms(20);
@@ -452,7 +457,7 @@ int main(void)
         if (tx_offset == tx_length) {
             tx_offset = tx_length = 0;
             receive();
-            if (!tx_length && now - report_at >= Ticks_from_Us(250000)) {
+            if (!tx_length && !rebooting && now - report_at >= Ticks_from_Us(250000)) {
                 report_at = now;
                 telemetry();
             }

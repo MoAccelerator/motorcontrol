@@ -35,12 +35,17 @@ def main():
         port.write(b'{"cmd":"bootloader","id":1}\n')
         deadline = time.monotonic() + 2
         while time.monotonic() < deadline:
-            raw = port.readline()
+            try:
+                raw = port.readline()
+            except serial.SerialException:
+                # macOS may remove the CDC node before a final read completes.
+                # Flash only if the previously absent ROM device now appears.
+                break
             try:
                 reply = json.loads(raw)
             except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
-            if reply.get("type") == "ack" and reply.get("id") == 1:
+            if isinstance(reply, dict) and reply.get("type") == "ack" and reply.get("id") == 1:
                 if not reply.get("ok"):
                     parser.error(reply.get("error", "bootloader request failed"))
                 break
