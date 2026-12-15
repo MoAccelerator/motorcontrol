@@ -33,7 +33,11 @@ def face_crosses_xy(triangle, x, y):
 
 class EnclosureAssetsTest(unittest.TestCase):
     def test_nema23_print_plate_has_two_separate_parts_on_the_bed(self):
-        assets = ROOT / "dist/assets/nema23-enclosure"
+        self.check_print_plate("nema23-enclosure", 9.5, 17.3)
+        self.check_print_plate("nema23-rev-s", 8, 29.8)
+
+    def check_print_plate(self, directory, tray_height, cover_height):
+        assets = ROOT / "dist/assets" / directory
         catalog = json.loads((assets / "catalog.json").read_text())
         with zipfile.ZipFile(assets / catalog["print_plate"]) as archive:
             model = ET.fromstring(archive.read("3D/3dmodel.model"))
@@ -60,8 +64,8 @@ class EnclosureAssetsTest(unittest.TestCase):
             self.assertGreater(bed_area, 2000)
         self.assertEqual(set(extents), {"cover", "tray"})
         self.assertLess(extents["tray"][1], extents["cover"][0])
-        self.assertAlmostEqual(extents["tray"][2], 9.5, places=4)
-        self.assertAlmostEqual(extents["cover"][2], 17.3, places=4)
+        self.assertAlmostEqual(extents["tray"][2], tray_height, places=4)
+        self.assertAlmostEqual(extents["cover"][2], cover_height, places=4)
 
     def test_nema23_rear_enclosure_downloads_and_connector_access(self):
         directory = "nema23-enclosure"
@@ -111,6 +115,60 @@ class EnclosureAssetsTest(unittest.TestCase):
             self.assertIn(f"assets/{directory}/{name}", links)
             self.assertEqual(hashlib.sha256((assets / name).read_bytes()).hexdigest(),
                              catalog["sha256"][name])
+
+    def test_nema23_rev_s_shells_and_spacer(self):
+        assets = ROOT / "dist/assets/nema23-rev-s"
+        catalog = json.loads((assets / "catalog.json").read_text())
+        links = Links((ROOT / "dist/assets.html").read_text()).urls
+        self.assertEqual(catalog["board_revision"], "1.5.0")
+        self.assertEqual({part["id"] for part in catalog["parts"]}, {"plain-2mm", "grid-2mm", "bottom"})
+        for name, digest in catalog["sha256"].items():
+            self.assertIn("assets/nema23-rev-s/" + name, links)
+            self.assertEqual(hashlib.sha256((assets / name).read_bytes()).hexdigest(), digest)
+
+        for part in catalog["parts"]:
+            mesh = (assets / part["stl"]).read_bytes()
+            faces = [record[3:12] for record in struct.iter_unpack("<12fH", mesh[84:])]
+            triangles = [[f[:3], f[3:6], f[6:]] for f in faces]
+            vertices = [v for triangle in triangles for v in triangle]
+            dimensions = [*part.get("footprint_mm", catalog["footprint_mm"]), part["height_mm"]]
+            for axis, size in enumerate(dimensions):
+                values = [v[axis] for v in vertices]
+                self.assertAlmostEqual(max(values) - min(values), size, places=4)
+            for x in (-25, 25):
+                for y in (-16, 16):
+                    self.assertFalse(any(face_crosses_xy(t, x, y) for t in triangles))
+            if part["id"] == "bottom":
+                self.assertFalse(any(face_crosses_xy(t, 0, 0) for t in triangles))
+                continue
+
+            # Continuous top skin above the WJ250B and the lip of the side exit.
+            roof = [t for t in triangles if all(abs(v[2] - 30.1) < 1e-4 for v in t)]
+            motor_wall = [[(x, z, y) for x, y, z in t] for t in triangles
+                          if all(abs(v[1] + 31.1) < 1e-4 for v in t)]
+            for x in (-1.45, 2.05, 5.55, 9.05, 12.55, 14.05):
+                for y in (-30.5, -29, -22, -17):
+                    self.assertTrue(any(face_crosses_xy(t, x, y) for t in roof))
+                for z in (1, 10, 22.8, 25.8):
+                    self.assertFalse(any(face_crosses_xy(t, x, z) for t in motor_wall))
+                self.assertTrue(any(face_crosses_xy(t, x, 28) for t in motor_wall))
+            for x, y in [(-2.75, 18), (-6.875, -7.25), (-19.875, 18.75), (-24, 5)]:
+                self.assertFalse(any(face_crosses_xy(t, x, y) for t in triangles))
+            wall = [[(x, z, y) for x, y, z in t] for t in triangles if min(v[1] for v in t) > 28]
+            for x in (-7.875, 9):
+                for dx in (-4.47, 0, 4.47):
+                    for z in (9.6, 12.91):
+                        self.assertFalse(any(face_crosses_xy(t, x + dx, z) for t in wall))
+                for z in (8, 14):
+                    self.assertTrue(any(face_crosses_xy(t, x, z) for t in wall))
+            # Probe a rib away from the posts and compare the two roof options.
+            inner = min(v[2] for t in triangles if face_crosses_xy(t, 2, 4.08) for v in t)
+            self.assertAlmostEqual(inner, 27.4 if part["id"] == "grid-2mm" else 28.1, places=4)
+            # Probe the center and four edges of the Ø10 can.
+            for x, y in ((20, 6.5), (15, 6.5), (25, 6.5), (20, 1.5), (20, 11.5)):
+                heights = [v[2] for t in triangles if face_crosses_xy(t, x, y) for v in t]
+                self.assertAlmostEqual(max(heights), 30.1, places=4)
+                self.assertGreaterEqual(min(heights), 27.4 - 1e-4)
 
     def test_nema14_wago_downloads_and_pin_relief(self):
         assets = ROOT / "dist/assets/nema14-enclosure"

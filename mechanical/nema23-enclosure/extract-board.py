@@ -1,6 +1,6 @@
-"""Extract the mechanical inputs from the v1.4.27 circuit and its tsci GLB.
+"""Extract the mechanical inputs from the v1.5.0 circuit and its tsci GLB.
 
-    python extract-board.py board.circuit.json board.glb > board-v1.4.27.json
+    python extract-board.py board.circuit.json board.glb > board-v1.5.0.json
 
 Bounds are [xmin, ymin, zmin, xmax, ymax, zmax] in mm, with z=0 at the PCB top.
 """
@@ -10,6 +10,17 @@ import json
 import struct
 import sys
 from pathlib import Path
+
+
+def prepare_models(circuit_file):
+    """tsci's GLB exporter expects cuboids for the four nonuniform JSCAD boxes."""
+    circuit = json.loads(circuit_file.read_bytes())
+    for element in circuit:
+        model = element.get("model_jscad", {})
+        if model.get("type") == "cube" and isinstance(model["size"], dict):
+            model["type"] = "cuboid"
+            model["size"] = [model["size"][axis] for axis in "xyz"]
+    json.dump(circuit, sys.stdout)
 
 
 def glb_components(path, top_z):
@@ -22,7 +33,7 @@ def glb_components(path, top_z):
         meta = node.get("extras", {}).get("tscircuit", {})
         if "pcb_component_id" not in meta:
             continue
-        # tsci 0.0.3288 bakes rotation and scale into the mesh of each root node.
+        # tsci 0.0.3323 bakes rotation and scale into the mesh of each root node.
         assert not {"matrix", "rotation", "scale", "children"}.intersection(node)
         tx, ty, tz = node["translation"]
         primitives = gltf["meshes"][node["mesh"]]["primitives"]
@@ -54,11 +65,22 @@ def main(circuit_file, glb_file):
             continue
         name, pid = source["name"], part["pcb_component_id"]
         names[pid] = name
-        if pid in meshes:
+        x, y = part["center"]["x"], part["center"]["y"]
+        if name in ("J_USB_A", "J_USB_B"):
+            # The release has placeholders. From the GCT USB4105 drawing the
+            # mouth is 2.60 mm forward of the front stakes and 7.35 mm deep.
+            front = max(pin["y"] for pin in circuit
+                        if pin["type"] == "pcb_plated_hole" and pin["pcb_component_id"] == pid)
+            mouth = front + 2.60
+            bounds = [x - 4.47, mouth - 7.35, 0, x + 4.47, mouth, 3.31]
+        elif name in ("U_TEMP", "U_USB_ESD_A", "U_USB_ESD_B"):
+            # Unmeshed SOIC and SOT-23-6 parts. Include the pads and allow 2 mm height.
+            dx, dy = part["width"] / 2, part["height"] / 2
+            bounds = [x - dx, y - dy, 0, x + dx, y + dy, 2]
+        elif pid in meshes:
             bounds = meshes[pid]
         elif name == "L_AVDD":
             # This 0603 ferrite has no mesh. Allow a 2.5 mm square, 1.5 mm high.
-            x, y = part["center"]["x"], part["center"]["y"]
             bounds = [x - 1.25, y - 1.25, 0, x + 1.25, y + 1.25, 1.5]
         else:
             raise ValueError(f"No envelope for {name}")
@@ -74,7 +96,7 @@ def main(circuit_file, glb_file):
         if r["type"] == "pcb_plated_hole" and r.get("pcb_component_id") in names
     ]
     result = {
-        "release_id": "8cff026e-34ab-465d-a41c-977395c7cd01",
+        "release_id": "8f8c2e63-be16-4a99-867f-bbe43138da33",
         "circuit_sha256": hashlib.sha256(circuit_file.read_bytes()).hexdigest(),
         "pcb_size_mm": [board["width"], board["height"], board["thickness"]],
         "rear_holes_mm": holes,
@@ -95,4 +117,7 @@ def main(circuit_file, glb_file):
 
 
 if __name__ == "__main__":
-    main(*map(Path, sys.argv[1:]))
+    if sys.argv[1] == "--prepare":
+        prepare_models(Path(sys.argv[2]))
+    else:
+        main(*map(Path, sys.argv[1:]))

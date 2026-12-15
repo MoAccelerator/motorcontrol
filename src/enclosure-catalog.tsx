@@ -145,6 +145,58 @@ export const nema17ThinRoofCatalog: EnclosureCatalog = {
   },
 };
 
+export const nema23RevSCatalog: EnclosureCatalog<readonly [number, number]> = {
+  revision: "r4",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "1.5.0",
+  footprint_mm: [60.2, 60.45],
+  mounting_pitch_mm: [50, 32],
+  print_plate: "tscircuit-nema23-rev-s-print-plate.3mf",
+  parts: [
+    {
+      id: "plain-2mm",
+      title: "Plain cover with 2 mm roof",
+      stl: "tscircuit-nema23-rev-s-plain.stl",
+      step: "tscircuit-nema23-rev-s-plain.step",
+      notes: "Smooth underside with 2 mm above the modeled capacitor. Print flat roof down.",
+      height_mm: 29.8,
+    },
+    {
+      id: "grid-2mm",
+      title: "Grid-reinforced cover with 2 mm roof",
+      stl: "tscircuit-nema23-rev-s-grid.stl",
+      step: "tscircuit-nema23-rev-s-grid.step",
+      notes: "Diagonal ribs leave 1.3 mm above the modeled capacitor. Print flat roof down.",
+      height_mm: 29.8,
+    },
+    {
+      id: "bottom",
+      title: "Inset motor-side spacer",
+      stl: "tscircuit-nema23-rev-s-spacer.stl",
+      step: "tscircuit-nema23-rev-s-spacer.step",
+      notes: "Fits either Rev S cover. Print motor face down.",
+      footprint_mm: [55.8, 55.8],
+      height_mm: 8,
+    },
+  ],
+  sha256: {
+    "tscircuit-nema23-rev-s-grid.step":
+      "b467f099eb90cf99eb7b761295e4557180dd8a4c0e7aca6e1bf32caf3eca6dbd",
+    "tscircuit-nema23-rev-s-grid.stl":
+      "9fd1227468a40fe7079328b039e578c515cb1971f4a5a6025b5251c4e7a6f726",
+    "tscircuit-nema23-rev-s-plain.step":
+      "05ff5678cbe983645c44e3dfac8e2e6b908765e59f0137ccfbf0d8a45e350e55",
+    "tscircuit-nema23-rev-s-plain.stl":
+      "a6bae5cbc83602fc8e61bbe8ac8b769295619f3bf1f07b48758566f13b6ee360",
+    "tscircuit-nema23-rev-s-print-plate.3mf":
+      "18cf72c82fce5845bc508a42d60cacb7ca1fb9d5eb4ad1685dc1bf61a6e5c48a",
+    "tscircuit-nema23-rev-s-spacer.step":
+      "a3b9e1d6193dc544999be4283afd3ae462e59d5b2b3487a9dc4978ad766cf8e0",
+    "tscircuit-nema23-rev-s-spacer.stl":
+      "c6c62650a4cdb8c8253db7205431e1d0e818907360c072fabf09e2ae2ad44ce3",
+  },
+};
+
 export const nema23EnclosureCatalog: EnclosureCatalog<readonly [number, number]> = {
   revision: "r2",
   status: "Fit-test draft. Physical fit unverified.",
@@ -188,5 +240,6 @@ export const enclosureCatalogs = {
   "nema17-single-shell": nema17SingleShellCatalog,
   "nema17-thin-roof": nema17ThinRoofCatalog,
   "nema14-enclosure": nema14EnclosureCatalog,
+  "nema23-rev-s": nema23RevSCatalog,
   "nema23-enclosure": nema23EnclosureCatalog,
 };

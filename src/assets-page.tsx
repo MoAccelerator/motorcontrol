@@ -4,6 +4,7 @@ import {
   nema17SingleShellCatalog,
   nema17ThinRoofCatalog,
   nema23EnclosureCatalog,
+  nema23RevSCatalog,
 } from "./enclosure-catalog";
 import type { EnclosurePart } from "./enclosure-catalog";
 
@@ -170,13 +171,45 @@ function Nema14EnclosureSection() {
   );
 }
 
+function Nema23RevSSection() {
+  const catalog = nema23RevSCatalog;
+  const root = "assets/nema23-rev-s/";
+  return (
+    <section aria-labelledby="nema23-rev-s-heading" className="mt-5">
+      <h2 id="nema23-rev-s-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA23 WAGO-style enclosure · Rev S
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        PCB v{catalog.board_revision} · {catalog.footprint_mm.join(" × ")} × 30.1 mm assembled ·
+        {" "}{catalog.mounting_pitch_mm.join(" × ")} mm bolt pattern · Fit-test draft
+      </p>
+      <p className="mt-3 text-sm text-slate-600">
+        Both covers have a flat top above the WJ250B terminal. With power disconnected,
+        wire the motor first and guide the leads through the side opening.
+        Offset the cover 1 mm toward USB, lower it over the board and slide it back into alignment.
+      </p>
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href={root + catalog.print_plate} download>Plain cover and spacer (3MF)</a>
+        <a className={linkClass} href="https://tscircuit.com/imrishabh18/nema-23-stepper-controller-wago?version=1.5.0#pcb">PCB layout</a>
+        <a className={linkClass} href="https://github.com/tscircuit/motorcontrol/tree/main/mechanical/nema23-enclosure">Fit notes and CAD source</a>
+      </p>
+      <ul aria-labelledby="nema23-rev-s-heading" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow key={part.id} part={part} root={root} idPrefix="nema23-rev-s"
+            dimensions={`${(part.footprint_mm ?? catalog.footprint_mm).join(" × ")} × ${part.height_mm} mm.`} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Nema23EnclosureSection() {
   const catalog = nema23EnclosureCatalog;
   const footprint = catalog.footprint_mm.join(" × ");
   return (
     <section aria-labelledby="nema23-enclosure-heading" className="mt-5">
       <h2 id="nema23-enclosure-heading" className="text-2xl font-semibold tracking-tight">
-        NEMA23 WAGO-style controller enclosure
+        NEMA23 WAGO-style controller enclosure · Rev N
       </h2>
       <p className="mt-1 text-sm text-slate-600">
         For the PCB marked REV N / PROTOTYPE, v{catalog.board_revision}. Assembled size{" "}
@@ -334,6 +367,7 @@ export function AssetsPage() {
           <Nema17SingleShellSection />
           <Nema17ThinRoofSection />
           <Nema14EnclosureSection />
+          <Nema23RevSSection />
           <Nema23EnclosureSection />
           <SpacerSection />
         </main>
