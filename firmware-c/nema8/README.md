@@ -1,38 +1,42 @@
-# NEMA8 dual-USB-C bench firmware
+# NEMA8 dual-USB-C firmware
 
-Native C for ShiboSoftwareDev's dual-USB-C NEMA8 controller. The [v1.0.63 PCB netlist](https://tscircuit.com/ShiboSoftwareDev/nema8-20mm-dual-usbc-stepper-controller?version=1.0.63#pcb) matches the USB and motor-control pin assignments below. The DATA connector supplies logic power and carries USB CDC serial. The separate PWR/PD connector supplies the TMC2209 motor rail at the USB source's default 5 V. This firmware leaves USB PD negotiation disabled.
+Native C for ShiboSoftwareDev's [v1.0.63 NEMA8 controller](https://tscircuit.com/ShiboSoftwareDev/nema8-20mm-dual-usbc-stepper-controller?version=1.0.63#pcb), using the CH32X035F8U6 and TMC2209. The DATA port powers the logic and carries USB CDC. PWR carries the separate USB-PD supply for the motor.
 
 ## Build and flash
 
-From the repository root, with a bare-metal RISC-V GCC toolchain, newlib headers, and GNU make installed:
+From the repository root, with bare-metal RISC-V GCC, newlib headers, and GNU make installed:
 
 ```sh
 git submodule update --init firmware-c/nema8/vendor/ch32fun
-cd firmware-c/nema8
-make
+make -C firmware-c/nema8
 ```
 
-The build produces `nema8.bin`. On systems that install newlib headers outside the compiler search path, pass `NEWLIB=/path/to/newlib/include` to make.
+The build produces `firmware-c/nema8/nema8.bin`. On systems that install newlib headers outside the compiler search path, pass `NEWLIB=/path/to/newlib/include` to make.
 
-1. Disconnect both USB ports and the motor. Hold BOOT while connecting DATA to the host with a USB data cable, then release it.
-2. Run `wchisp info` and confirm the chip is a CH32X035F8U6. Run `wchisp flash nema8.bin`. The tool verifies the flash contents and resets the chip.
-3. Open the new USB serial port in a terminal with line endings enabled. Send `status` and expect `nema8 idle`.
+For the first install or recovery, disconnect PWR and the motor. Hold BOOT while connecting DATA to the host. Run `wchisp info` and confirm CH32X035F8U6, then run `wchisp flash firmware-c/nema8/nema8.bin`. The programmer verifies the flash before resetting the chip.
 
-## Jog the motor
+For subsequent updates, disconnect PWR, leave DATA connected, and close the browser's serial connection. With host Python and pyserial installed, use:
 
-Check for a VM-to-GND short on the unpowered board before using PWR/PD. Connect the motor with both supplies off. Follow the board's `A+`, `A−`, `B+`, and `B−` phase labels. On v1.0.63 these are J_MOTOR supplier pins 4, 3, 2, and 1, respectively. Reconnect DATA normally, then attach a current-limited 5 V source to PWR/PD for initial bring-up.
+```sh
+python3 firmware-c/nema8/flash.py firmware-c/nema8/nema8.bin
+```
 
-| Command | Behavior |
-| --- | --- |
-| `status` | Reports idle or moving |
-| `forward`, `reverse` | Send 400 STEP pulses at 400 pulses/s, then disable the bridge |
-| `stop` | Cancel the jog and disable the bridge immediately upon processing |
+The script requests ROM boot over USB CDC, waits for the WCH device, and uses `wchisp` to flash and verify. The Firmware page can also request WCH boot for a manual `wchisp` flash.
 
-Commands end with CR or LF. Motion starts only on an explicit jog. Each jog checks that the driver's UART write counter advances after setting IRUN to 9 and IHOLD to 2. With 0.33 Ω sense resistors and the board's analog reference divider, the nominal run current is approximately 0.19 A RMS per phase. “driver unavailable” means the UART exchange failed. Check PWR/PD and the PA3 single-wire connection. A successful jog command confirms driver communication. Observe the shaft to confirm rotation.
+## Motorcontrol
+
+In Motorcontrol, use Auto Detect and select NEMA8 TMC2209. The board speaks the Motors app's protocol 3 and uses the regular motor card for Jog, Step, Spin, speed, ramp, microstepping, hold, keyboard bindings, motor voltage and temperature. Full, half, quarter and eighth increments group one or more hardware microsteps. Position is counted from emitted STEP pulses.
+
+The PWR port needs a fixed-voltage USB-PD source. The app defaults to 9 V and offers 15 V when selected in settings. Before enabling the bridge, firmware requires a completed contract and an in-range VM reading from PA7, a valid temperature below 60 °C, an active USB heartbeat, and verification of the TMC2209 current-setting write. It disables the bridge on invalid temperature, a reading of 75 °C or higher, VM loss, lease expiry, or Stop. TMP102 provides the temperature. The status LED can identify the board. The app's display name is saved in the browser.
+
+For initial hardware bring-up, check for a VM-to-GND short with power disconnected. Follow the board's `A+`, `A−`, `B+`, and `B−` labels for the motor harness. On v1.0.63 these are J_MOTOR supplier pins 4, 3, 2 and 1. Connect the motor with both supplies off.
 
 | Signal | MCU pin |
 | --- | --- |
 | TMC2209 STEP, DIR | PB11, PA1 |
 | TMC2209 ENN, STDBY | PB12, PA4 |
 | TMC2209 PDN_UART (address 0) | PA3 |
-| USB D−, D+ | PC16, PC17 |
+| USB data D−, D+ | PC16, PC17 |
+| PWR USB-PD CC1, CC2 and protected VM sensing | PC14, PC15 and PA7 |
+| TMP102 software I²C SCL, SDA | PA5, PB1 |
+| Status LED | PA2 |

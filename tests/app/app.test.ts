@@ -175,6 +175,46 @@ test("flags outdated and unverifiable firmware", () => {
   assert.deepEqual([unlisted.outdated, unlisted.image, unlisted.target], [true, null, "1.0.17"]);
 });
 
+test("NEMA8 protocol 3 uses the common motion and settings model", async (t) => {
+  const port: PortLike = {
+    getInfo: () => ({ usbVendorId: 0x1209, usbProductId: 0xd035 }),
+    readable: null,
+    writable: null,
+    async open() {
+      const telemetry = {
+        type: "telemetry", protocol: 3, board_id: "ch32x035_tmc2209_nema8", device_id: "nema8-test",
+        firmware: "native-c-ch32", firmware_version: "1.0.18", temperature_c: 24.5,
+        motor_power_ready: true, pd_voltage_requested: 9,
+        capabilities: { resolutions: { full: 1, half: 2, eighth: 8 }, pd_voltages: [9, 15] },
+      };
+      let input!: ReadableStreamDefaultController<Uint8Array>;
+      const emit = (value: unknown) => input.enqueue(new TextEncoder().encode(JSON.stringify(value) + "\n"));
+      this.readable = new ReadableStream({ start(controller) { input = controller; emit(telemetry); } });
+      this.writable = new WritableStream({ write(bytes) {
+        const line = new TextDecoder().decode(bytes).trim();
+        if (line === "status") return emit(telemetry);
+        const { id, cmd } = JSON.parse(line);
+        if (cmd === "status") emit(telemetry);
+        emit({ type: "ack", id, ok: true });
+      } });
+    },
+    async close() { this.readable = this.writable = null; },
+  };
+  const store = new MotorStore({ serial: { async requestPort() { return port; } }, notify() {} });
+  t.after(async () => { for (const device of store.devices) await store.remove(device); });
+  await store.autoDetect();
+  const device = store.devices[0]!;
+  assert.equal(device.kind, "stepper");
+  assert.equal(device.board.family, "nema8");
+  assert.equal(device.board.defaultVoltage, 9);
+  assert.equal(device.blockedReason(), null);
+  assert.equal(device.resolutions.eighth, 8);
+  assert(device.settings.keys);
+  assert.equal(await device.rename("NEMA8 bench"), true);
+  assert.equal(device.name, "NEMA8 bench");
+  assert.equal(firmwareState(device.last, null).outdated, false);
+});
+
 test("the first jog powers the motor by itself, then moves while held", async () => {
   const { device, errors, stop } = await connect("nema23");
   assert.equal(device().last!.motor_power_ready, false);
@@ -202,6 +242,20 @@ test("releasing during power-up never starts the motor", async () => {
   assert.equal(device().last!.motor_enabled, false);
   assert.equal(device().last!.position_full_steps, 0);
   await stop();
+});
+
+test("Stop during power-up also cancels a pending Step", async () => {
+  const { device, stop } = await connect("nema23");
+  try {
+    device().updateSettings({ mode: "step" });
+    device().arrowDown(1);
+    await until(() => device().state === "powering");
+    await device().stop();
+    await until(() => device().last?.motor_power_ready === true);
+    await sleep(400);
+    assert.equal(device().last?.motor_enabled, false);
+    assert.equal(device().last?.position_full_steps, 0);
+  } finally { await stop(); }
 });
 
 test("a supply that can't deliver the voltage raises a toast and a card error", async () => {

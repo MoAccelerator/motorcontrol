@@ -40,7 +40,7 @@ export interface FirmwareState {
 export function firmwareState(telemetry: Telemetry | null, manifest: Manifest | null): FirmwareState {
   const image = (telemetry?.board_id && manifest?.[telemetry.board_id]) || null;
   const target = image?.version ?? requiredVersion;
-  const native = telemetry?.firmware === "native-c-pio";
+  const native = telemetry?.firmware === "native-c-pio" || telemetry?.firmware === "native-c-ch32";
   const version = telemetry?.firmware_version;
   if (!native || !parse(version)) {
     return {

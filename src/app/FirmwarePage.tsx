@@ -15,11 +15,22 @@ const boardNames: Record<string, string> = {
 
 function Row({ device, store }: { device: MotorDevice; store: MotorStore }) {
   const [confirming, setConfirming] = useState(false);
-  if (device.kind === "nema8") return (
+  const [bootStatus, setBootStatus] = useState("");
+  if (device.kind === "nema8" || device.board.family === "nema8") return (
     <li className="fwRow">
-      <MotorPreview family="stepper" dimmed={device.lost} />
-      <div className="fwInfo"><h2>{device.name}</h2><p>CH32X035 · Bench firmware</p></div>
-      <p className="fwStatus">{device.lost ? "Unplugged." : "Flash with the WCH USB bootloader."}</p>
+      <MotorPreview family="nema8" dimmed={device.lost} />
+      <div className="fwInfo"><h2>{device.name}</h2><p>CH32X035 · {device.last?.firmware_version ?? "Bench firmware"}</p></div>
+      <div className="fwAction">
+        {device.caps.bootloader_supported ? (
+          <button type="button" disabled={!device.live} onClick={async () => {
+            try {
+              await device.send("bootloader");
+              setBootStatus("USB bootloader requested. Run wchisp flash with the NEMA8 firmware binary.");
+            } catch (error) { setBootStatus((error as Error).message); }
+          }}>Enter WCH bootloader</button>
+        ) : null}
+        <p className="fwStatus" role="status">{bootStatus || "Disconnect PWR before updating. Flash with wchisp."}</p>
+      </div>
     </li>
   );
   const firmware = firmwareState(device.last, store.manifest);

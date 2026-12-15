@@ -5,6 +5,7 @@ import { isNema8Port, type Ack, type Capabilities, type PortLike, type Telemetry
 export type ControlMode = "jog" | "step" | "spin";
 
 export interface MotorSettings {
+  displayName?: string;
   mode: ControlMode;
   rpm: number;
   /** Distance of one Step press, in full motor steps. */
@@ -102,6 +103,7 @@ export class MotorDevice {
   private sent: string | null = null;
   private pumping = false;
   private moveActive = false;
+  private motionGeneration = 0;
   private pending = new Map<number, { resolve(ack: Ack): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   private nextId = 1;
   private chain: Promise<void> = Promise.resolve();
@@ -120,7 +122,7 @@ export class MotorDevice {
 
   get id(): string | null { return this.last?.device_id ?? null; }
   get board(): BoardInfo { return boardInfo(this.last); }
-  get name(): string { return this.kind === "nema8" ? "NEMA8" : this.last?.device_name || this.board.label; }
+  get name(): string { return this.kind === "nema8" ? "NEMA8" : this.settings.displayName || this.last?.device_name || this.board.label; }
   get caps(): Capabilities { return this.last?.capabilities ?? {}; }
   get live(): boolean { return !!this.port && this.seen > 0 && this.host.now() - this.seen < LIVE_MS; }
   get nema8Pending(): Nema8Command | null { return this.nema8Action?.command ?? null; }
@@ -261,7 +263,7 @@ export class MotorDevice {
   }
 
   receive(line: string): void {
-    if (isNema8Port(this.port)) {
+    if (isNema8Port(this.port) && !line.startsWith("{")) {
       this.receiveNema8(line.trim());
       return;
     }
@@ -465,6 +467,7 @@ export class MotorDevice {
   }
 
   private resetMotion(): void {
+    this.motionGeneration++;
     this.desired = 0;
     this.sent = null;
     this.moveActive = false;
@@ -579,6 +582,7 @@ export class MotorDevice {
           await this.prepare();
           if (this.desired !== want) continue;
           await this.send("heartbeat", {}, false);
+          if (this.desired !== want) continue;
           if (this.caps.jog_update_supported) await this.send("jog", fields);
           else if (this.sent === null) await this.send("start", { mode: "continuous", ...fields });
           this.sent = key;
@@ -605,13 +609,15 @@ export class MotorDevice {
   private async stepMove(direction: 1 | -1): Promise<void> {
     if (this.pumping || this.moveActive || this.desired) return;
     this.pumping = true;
+    const generation = this.motionGeneration;
     try {
       await this.prepare();
-      if (!this.resting) return; // still finishing the previous move
+      if (generation !== this.motionGeneration || !this.resting) return;
       const steps = Math.round(this.settings.stepAmount * this.factor);
       if (!(steps >= 1) || steps > (this.caps.max_steps ?? 100000)) throw Error("Choose a step distance this motor supports.");
       const hold = this.settings.hold && this.caps.hold_position_supported === true;
       await this.send("heartbeat", {}, false);
+      if (generation !== this.motionGeneration) return;
       await this.send("start", { mode: "steps", steps, ...this.motionFields(direction), ...(hold ? { hold_position: true } : {}) });
       this.moveActive = true;
       this.error = null;
@@ -694,7 +700,8 @@ export class MotorDevice {
   // ── other board actions ───────────────────────────────────────────────
 
   async beep(): Promise<void> {
-    try { await this.send("beep"); } catch (error) { this.fail((error as Error).message); }
+    try { await this.send(this.caps.identify_led_supported ? "identify" : "beep"); }
+    catch (error) { this.fail((error as Error).message); }
   }
 
   /** Saves the name on the board, which then restarts and reconnects. */
@@ -703,6 +710,10 @@ export class MotorDevice {
     if (!/^[\x20-\x7e]{1,32}$/.test(trimmed)) {
       this.host.notify("error", "Use 1 to 32 plain characters for the name.", this.key + ":name");
       return false;
+    }
+    if (this.board.family === "nema8" && !this.last?.usb_name_supported) {
+      this.updateSettings({ displayName: trimmed });
+      return true;
     }
     try {
       if (this.last?.motor_enabled) await this.stop();

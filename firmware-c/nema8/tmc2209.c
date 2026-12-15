@@ -69,6 +69,12 @@ static int read_counter(uint8_t *counter)
     return 1;
 }
 
+int tmc2209_online(void)
+{
+    uint8_t counter;
+    return read_counter(&counter);
+}
+
 int tmc2209_prepare_jog(void)
 {
     uint8_t before, after;

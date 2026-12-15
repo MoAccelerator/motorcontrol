@@ -1,5 +1,6 @@
 #include "ch32fun.h"
 #include "fsusb.h"
+#include "board_io.h"
 #include "tmc2209.h"
 #include <string.h>
 
@@ -7,77 +8,389 @@
 #define STANDBY PA4
 #define STEP PB11
 #define ENABLE_N PB12
-#define JOG_PULSES 400
-#define PERIOD_US 2500
+#define HW_RESOLUTION 8
+#define MAX_STEPS 100000
+#define LEASE_US 1500000
+#define MAX_SPEED 400
+#define RX_SIZE 512
 
-static unsigned remaining;
-static uint32_t next_step;
-static char line[16];
+enum motion_mode { IDLE, CONTINUOUS, FINITE, BRAKING, HOLDING };
+
+static enum motion_mode mode;
+static int direction, position, temperature, vm_mv;
+static bool temperature_ok, hold_at_end, driver_fault;
+static unsigned pulses_left, speed, target, acceleration, floor_speed;
+static uint32_t next_step, ramp_at, lease_at, boot_at;
+static uint32_t identify_until;
+static const char *stop_reason = "";
+static const char *led_color = "off";
+static bool lease_seen, rebooting;
+static bool identifying;
+
+static volatile uint16_t rx_head, rx_tail;
+static volatile bool rx_overflow;
+static uint8_t rx[RX_SIZE];
+static char line[RX_SIZE + 1];
 static unsigned used;
-static int overflow;
+static bool discard;
+static char tx[2304];
+static unsigned tx_length, tx_offset;
 
-// A terminal that stops reading must never stall the motion loop.
-static void reply(const char *message)
+static const char *boolean(bool value) { return value ? "true" : "false"; }
+
+static void update_led(uint32_t now)
 {
-    uint8_t *buffer = USBFS_GetEPBufferIfAvailable(3);
-    if (buffer) {
-        size_t length = strlen(message);
-        memcpy(buffer, message, length);
-        USBFS_SendEndpoint(3, length);
-    }
+    if (identifying && (int32_t)(now - identify_until) >= 0) identifying = false;
+    bool alarm = driver_fault || !temperature_ok || temperature >= 7500;
+    bool blink = identifying && (now / Ticks_from_Us(125000)) % 2;
+    bool powered = board_pd_ready(vm_mv);
+    const char *color = alarm ? "red" : blink ? "white" : powered ? "green" : "blue";
+    if (!strcmp(led_color, color)) return;
+    led_color = color;
+    board_led(alarm || blink ? 18 : 0, !alarm && (blink || powered) ? 18 : 0,
+              !alarm && (blink || !powered) ? 18 : 0);
 }
 
-static void stop(void)
+static void disable_driver(const char *reason)
 {
     funDigitalWrite(ENABLE_N, 1);
     funDigitalWrite(STEP, 0);
-    remaining = 0;
+    mode = IDLE;
+    stop_reason = reason;
+}
+
+static void finish_move(const char *reason)
+{
+    if (hold_at_end) {
+        mode = HOLDING;
+        stop_reason = reason;
+    } else {
+        disable_driver(reason);
+    }
+}
+
+static void motion_tick(uint32_t now)
+{
+    if (mode == IDLE) return;
+    if (!lease_seen || now - lease_at > Ticks_from_Us(LEASE_US)) {
+        disable_driver("Browser heartbeat lost");
+        return;
+    }
+    if (!board_pd_ready(vm_mv) || !temperature_ok || temperature >= 7500) {
+        disable_driver(!temperature_ok ? "Temperature sensor fault" :
+                       temperature >= 7500 ? "Thermal shutdown" : "Motor power lost");
+        return;
+    }
+    if (mode == HOLDING) return;
+
+    uint32_t elapsed = (now - ramp_at) / Ticks_from_Us(1000);
+    if (elapsed) {
+        ramp_at = now;
+        if (elapsed > 10) elapsed = 10;
+        unsigned change = acceleration * elapsed;
+        unsigned desired = target;
+        unsigned whole_speed = speed / 1000;
+        if (mode == FINITE && whole_speed * whole_speed / (2 * acceleration) >= pulses_left)
+            desired = 0;
+        if (speed < desired) speed += change > desired - speed ? desired - speed : change;
+        else speed -= change > speed - desired ? speed - desired : change;
+        if (mode == BRAKING && speed <= floor_speed) {
+            finish_move("Jog release complete");
+            return;
+        }
+    }
+    if ((int32_t)(now - next_step) < 0) return;
+    funDigitalWrite(STEP, 1);
+    Delay_Us(3);
+    funDigitalWrite(STEP, 0);
+    position += direction;
+    unsigned rate = speed > floor_speed ? speed : floor_speed;
+    next_step = now + Ticks_from_Us(1000000000u / rate);
+    if (mode == FINITE && !--pulses_left) finish_move("Step move complete");
+}
+
+static void transmit(void)
+{
+    if (tx_offset == tx_length) return;
+    uint8_t *buffer = USBFS_GetEPBufferIfAvailable(3);
+    if (!buffer) return;
+    unsigned count = tx_length - tx_offset;
+    // Short packets keep CDC reads timely on hosts which request >64 bytes.
+    if (count > 63) count = 63;
+    memcpy(buffer, tx + tx_offset, count);
+    USBFS_SendEndpoint(3, count);
+    tx_offset += count;
+}
+
+static char *decimal(char *buffer, int value, unsigned scale)
+{
+    unsigned magnitude = value < 0 ? (unsigned)-value : (unsigned)value;
+    if (scale == 8)
+        mini_snprintf(buffer, 24, "%s%u.%03u", value < 0 ? "-" : "", magnitude / 8, (magnitude % 8) * 125);
+    else
+        mini_snprintf(buffer, 24, "%s%u.%02u", value < 0 ? "-" : "", magnitude / 100, magnitude % 100);
+    return buffer;
+}
+
+static void telemetry(void)
+{
+    char temp[24], rail[24], steps[24];
+    bool powered = board_pd_ready(vm_mv);
+    const char *power_error = board_pd_error();
+    tx_length = mini_snprintf(tx, sizeof(tx),
+        "{\"type\":\"telemetry\",\"protocol\":3,\"board_id\":\"ch32x035_tmc2209_nema8\","
+        "\"board\":\"NEMA8\",\"device_name\":\"NEMA8\",\"device_id\":\"nema8-%08x%08x%08x\","
+        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"1.0.18\","
+        "\"temperature_c\":%s,\"sensor_error\":%s,\"driver_fault_asserted\":%s,\"led_color\":\"%s\","
+        "\"protected_rail_voltage_v\":%s,\"pd_voltage_requested\":%u,\"motor_power_ready\":%s,"
+        "\"power_error\":\"%s\",\"motor_enabled\":%s,\"motor_holding\":%s,\"motion_mode\":\"%s\","
+        "\"position_full_steps\":%s,\"stop_reason\":\"%s\","
+        "\"current_a\":null,\"current_available\":false,\"usb_name_supported\":false,"
+        "\"capabilities\":{\"resolutions\":{\"full\":1,\"half\":2,\"quarter\":4,\"eighth\":8},"
+        "\"full_steps_per_revolution\":200,\"min_speed_sps\":1,\"max_speed_sps\":%u,\"max_steps\":%u,"
+        "\"start_below_c\":60,\"shutdown_c\":75,\"heartbeat_timeout_ms\":1500,"
+        "\"pd_voltages\":[9,15],\"pd_settle_ms\":2200,\"protected_rail_voltage_supported\":true,"
+        "\"current_measurement_supported\":false,\"bootloader_supported\":true,\"identify_led_supported\":true,"
+        "\"acceleration_supported\":true,\"min_acceleration_sps2\":10,\"max_acceleration_sps2\":4000,"
+        "\"jog_update_supported\":true,\"deceleration_supported\":true,\"hold_position_supported\":true}}\n",
+        (unsigned)ESIG->UID0, (unsigned)ESIG->UID1, (unsigned)ESIG->UID2,
+        temperature_ok ? decimal(temp, temperature, 100) : "null",
+        boolean(!temperature_ok), boolean(driver_fault), led_color,
+        vm_mv < 0 ? "null" : decimal(rail, vm_mv / 10, 100), board_pd_requested(), boolean(powered),
+        power_error ? power_error : powered ? "" : "Waiting for a verified USB-PD contract",
+        boolean(mode != IDLE), boolean(mode == HOLDING), mode == FINITE ? "steps" :
+        mode == CONTINUOUS ? "continuous" : mode == BRAKING ? "braking" : "stopped",
+        decimal(steps, position, HW_RESOLUTION), stop_reason, MAX_SPEED, MAX_STEPS);
+    tx_offset = 0;
+}
+
+static void ack(unsigned id, const char *error)
+{
+    unsigned available = sizeof(tx) - tx_length;
+    tx_length += mini_snprintf(tx + tx_length, available,
+        "{\"type\":\"ack\",\"id\":%u,\"ok\":%s,\"error\":\"%s\"}\n",
+        id, boolean(!error), error ? error : "");
+}
+
+struct field { const char *key, *value; unsigned key_len, value_len; bool quoted; };
+struct request { struct field fields[12]; unsigned count; };
+
+static const char *skip_space(const char *s)
+{
+    while (*s == ' ' || *s == '\t') ++s;
+    return s;
+}
+
+static bool quoted_token(const char **cursor, const char **value, unsigned *length)
+{
+    const char *s = *cursor;
+    if (*s++ != '"') return false;
+    *value = s;
+    while (*s && *s != '"' && *s != '\\') ++s;
+    if (*s != '"') return false;
+    *length = (unsigned)(s - *value);
+    *cursor = s + 1;
+    return true;
+}
+
+static bool parse_request(const char *s, struct request *request)
+{
+    s = skip_space(s);
+    if (*s++ != '{') return false;
+    for (;;) {
+        s = skip_space(s);
+        if (request->count == sizeof(request->fields) / sizeof(request->fields[0])) return false;
+        struct field *field = &request->fields[request->count++];
+        if (!quoted_token(&s, &field->key, &field->key_len)) return false;
+        s = skip_space(s);
+        if (*s++ != ':') return false;
+        s = skip_space(s);
+        field->quoted = *s == '"';
+        if (field->quoted) {
+            if (!quoted_token(&s, &field->value, &field->value_len)) return false;
+        } else {
+            field->value = s;
+            while (*s && *s != ',' && *s != '}' && *s != ' ' && *s != '\t') ++s;
+            field->value_len = (unsigned)(s - field->value);
+            if (!field->value_len) return false;
+        }
+        s = skip_space(s);
+        if (*s == '}') return !*skip_space(s + 1);
+        if (*s++ != ',') return false;
+    }
+}
+
+static const struct field *find_field(const struct request *request, const char *key)
+{
+    unsigned length = (unsigned)strlen(key);
+    for (unsigned i = 0; i < request->count; ++i)
+        if (request->fields[i].key_len == length && !memcmp(request->fields[i].key, key, length))
+            return &request->fields[i];
+    return NULL;
+}
+
+static bool matches(const struct field *field, const char *value, bool quoted)
+{
+    size_t length = strlen(value);
+    return field && field->quoted == quoted && field->value_len == length && !memcmp(field->value, value, length);
+}
+
+static int number(const struct request *request, const char *key, int scale, int fallback)
+{
+    const struct field *field = find_field(request, key);
+    if (!field || field->quoted) return fallback;
+    const char *p = field->value, *end = p + field->value_len;
+    bool negative = p < end && *p == '-';
+    if (negative) ++p;
+    if (p == end || *p < '0' || *p > '9') return fallback;
+    int whole = 0, fraction = 0;
+    while (p < end && *p >= '0' && *p <= '9') {
+        if (whole > 100000000 / scale) return fallback;
+        whole = whole * 10 + (*p++ - '0');
+    }
+    int place = scale;
+    if (p < end && *p == '.' && scale > 1) {
+        ++p;
+        if (p == end) return fallback;
+        while (p < end && *p >= '0' && *p <= '9') {
+            place /= 10;
+            fraction += (*p++ - '0') * place;
+        }
+    }
+    if (p != end) return fallback;
+    int value = whole * scale + fraction;
+    return negative ? -value : value;
+}
+
+static const char *start_move(const struct request *request, bool jog)
+{
+    const struct field *mode_field = find_field(request, "mode");
+    bool finite = !jog && matches(mode_field, "steps", true);
+    if (!jog && !finite && !matches(mode_field, "continuous", true)) return "Invalid motion mode";
+    if (mode == FINITE || (mode != IDLE && mode != HOLDING && !jog)) return "Motor already moving";
+    const struct field *resolution = find_field(request, "resolution");
+    unsigned factor = matches(resolution, "full", true) ? 1 : matches(resolution, "half", true) ? 2 :
+                      matches(resolution, "quarter", true) ? 4 : matches(resolution, "eighth", true) ? 8 : 0;
+    int selected_speed = number(request, "speed_sps", 1000, 0);
+    int selected_accel = number(request, "acceleration_sps2", 1000, 400000);
+    int steps = finite ? number(request, "steps", 1, 0) : 1;
+    int sign = number(request, "direction", 1, 0);
+    if (!factor || (sign != 1 && sign != -1) || selected_speed < 1000 || selected_speed > MAX_SPEED * 1000 ||
+        selected_accel < 10000 || selected_accel > 4000000 || steps < 1 || steps > MAX_STEPS ||
+        matches(find_field(request, "defer"), "true", false)) return "Invalid motion settings";
+    if (!lease_seen || SysTick->CNT - lease_at > Ticks_from_Us(LEASE_US)) return "Browser heartbeat required";
+    if (!board_pd_ready(vm_mv)) return "USB-PD motor supply is not ready";
+    if (!temperature_ok || temperature >= 6000) return "Temperature is unavailable or too high to start";
+    bool starting = mode == IDLE || mode == HOLDING;
+    if (starting) {
+        disable_driver("");
+        driver_fault = !tmc2209_prepare_jog() && !tmc2209_prepare_jog();
+        if (driver_fault) return "TMC2209 UART current setup failed";
+    }
+    unsigned multiplier = HW_RESOLUTION / factor;
+    target = selected_speed * multiplier;
+    floor_speed = target < 16000 ? target : 16000;
+    acceleration = (unsigned)selected_accel * multiplier / 1000;
+    hold_at_end = matches(find_field(request, "hold_position"), "true", false);
+    pulses_left = (unsigned)steps * multiplier;
+    if (starting || direction != sign) {
+        speed = floor_speed;
+        next_step = SysTick->CNT + Ticks_from_Us(10000);
+        funDigitalWrite(DIR, sign == 1);
+    }
+    direction = sign;
+    ramp_at = SysTick->CNT;
+    stop_reason = "";
+    mode = finite ? FINITE : CONTINUOUS;
+    funDigitalWrite(ENABLE_N, 0);
+    return NULL;
 }
 
 static void command(void)
 {
-    if (!strcmp(line, "stop")) {
-        stop();
-        reply("stopped\r\n");
-    } else if (!strcmp(line, "status")) {
-        reply(remaining ? "nema8 moving\r\n" : "nema8 idle\r\n");
-    } else if (!strcmp(line, "forward") || !strcmp(line, "reverse")) {
-        if (remaining) {
-            reply("busy\r\n");
-            return;
+    if (!strcmp(line, "status")) { telemetry(); return; }
+    struct request request = {0};
+    if (!parse_request(line, &request)) return;
+    const struct field *cmd = find_field(&request, "cmd");
+    if (matches(cmd, "heartbeat", true)) {
+        lease_at = SysTick->CNT;
+        lease_seen = true;
+        return;
+    }
+    unsigned id = (unsigned)number(&request, "id", 1, 0);
+    const char *error = NULL;
+    if (rebooting) error = "Firmware is restarting";
+    else if (matches(cmd, "status", true)) telemetry();
+    else if (matches(cmd, "stop", true)) disable_driver("Stopped by user");
+    else if (matches(cmd, "start", true)) error = start_move(&request, false);
+    else if (matches(cmd, "jog", true)) error = start_move(&request, true);
+    else if (matches(cmd, "decelerate", true)) {
+        if (mode == CONTINUOUS) {
+            mode = BRAKING;
+            target = 0;
+            hold_at_end = matches(find_field(&request, "hold_position"), "true", false);
+        } else if (mode == FINITE) error = "Motor is running a finite move";
+    } else if (matches(cmd, "set_pd_voltage", true)) {
+        if (mode != IDLE) error = "Stop the motor before changing voltage";
+        else if (!board_pd_request((unsigned)number(&request, "voltage", 1, 0))) error = "Choose 9 V or 15 V";
+        else driver_fault = false;
+    } else if (matches(cmd, "identify", true)) {
+        identifying = true;
+        identify_until = SysTick->CNT + Ticks_from_Us(1000000);
+    } else if (matches(cmd, "bootloader", true)) {
+        disable_driver("Stopped by user");
+        if (vm_mv < 0 || vm_mv >= 1000) error = "Disconnect PWR before flashing firmware";
+        else {
+            boot_at = SysTick->CNT + Ticks_from_Us(250000);
+            rebooting = true;
         }
-        if (!tmc2209_prepare_jog()) {
-            reply("driver unavailable: check motor power and UART\r\n");
-            return;
-        }
-        funDigitalWrite(DIR, line[0] == 'f');
-        funDigitalWrite(ENABLE_N, 0);
-        remaining = JOG_PULSES;
-        next_step = SysTick->CNT + Ticks_from_Us(10000);
-        reply("jog started\r\n");
-    } else {
-        reply("commands: status forward reverse stop\r\n");
+    } else error = "Unsupported command";
+    ack(id, error);
+}
+
+void HandleDataOut(struct _USBState *ctx, int endpoint, uint8_t *data, int length)
+{
+    if (endpoint == 0) {
+        ctx->USBFS_SetupReqLen = 0;
+        return;
+    }
+    if (endpoint != 2) return;
+    for (int i = 0; i < length; ++i) {
+        unsigned next = (rx_head + 1u) % RX_SIZE;
+        if (next == rx_tail) { rx_overflow = true; return; }
+        rx[rx_head] = data[i];
+        rx_head = next;
     }
 }
 
 void HandleUSBInput(int count, uint8_t *data)
 {
-    for (int i = 0; i < count; ++i) {
-        char c = data[i];
+    (void)count;
+    (void)data;
+}
+
+static void receive(void)
+{
+    if (rx_overflow) {
+        NVIC_DisableIRQ(USB_IRQn);
+        rx_tail = rx_head;
+        rx_overflow = false;
+        NVIC_EnableIRQ(USB_IRQn);
+        discard = true;
+        disable_driver("USB receive overrun");
+    }
+    for (unsigned consumed = 0; consumed < 128 && rx_tail != rx_head && tx_length < 1200; ++consumed) {
+        uint8_t c = rx[rx_tail];
+        rx_tail = (rx_tail + 1u) % RX_SIZE;
         if (c == '\r' || c == '\n') {
-            if (overflow) {
-                reply("invalid command\r\n");
-            } else if (used) {
-                line[used] = 0;
+            if (used && !discard) {
+                line[used] = '\0';
                 command();
             }
             used = 0;
-            overflow = 0;
-        } else if (!c || used == sizeof(line) - 1) {
-            overflow = 1;
-        } else {
-            line[used++] = c;
-        }
+            discard = false;
+        } else if (!c || used == sizeof(line) - 1) discard = true;
+        else if (!discard) line[used++] = (char)c;
     }
 }
 
@@ -85,41 +398,64 @@ int main(void)
 {
     SystemInit();
     funGpioInitAll();
-    // Set the latch before switching ENN to output.
-    stop();
+    disable_driver("");
     funPinMode(ENABLE_N, GPIO_CFGLR_OUT_10Mhz_PP);
     funPinMode(STEP, GPIO_CFGLR_OUT_10Mhz_PP);
     funPinMode(DIR, GPIO_CFGLR_OUT_10Mhz_PP);
     funDigitalWrite(STANDBY, 0);
     funPinMode(STANDBY, GPIO_CFGLR_OUT_10Mhz_PP);
+    board_io_init();
     USBFSSetup();
-    // VDD is fixed at 3.3 V. Select the full-speed D+ pull-up explicitly.
     AFIO->CTLR = (AFIO->CTLR & ~(UDP_PUE_MASK | UDM_PUE_MASK)) |
                  USB_PHY_V33 | UDP_PUE_1K5 | USB_IOEN;
 
+    uint32_t voltage_at = SysTick->CNT, temperature_at = voltage_at, report_at = voltage_at, driver_at = voltage_at;
+    uint32_t led_at = voltage_at;
+    vm_mv = board_vm_mv();
+    temperature_ok = board_temperature(&temperature);
     for (;;) {
+        uint32_t now = SysTick->CNT;
+        if (lease_seen && now - lease_at > Ticks_from_Us(LEASE_US)) lease_seen = false;
+        if (now - voltage_at >= Ticks_from_Us(2000)) {
+            voltage_at = now;
+            vm_mv = board_vm_mv();
+            board_pd_tick(vm_mv);
+        }
+        if (now - temperature_at >= Ticks_from_Us(250000)) {
+            temperature_at = now;
+            temperature_ok = board_temperature(&temperature);
+        }
+        if (now - led_at >= Ticks_from_Us(20000)) {
+            led_at = now;
+            update_led(now);
+        }
+        if (driver_fault && mode == IDLE && board_pd_ready(vm_mv) && now - driver_at >= Ticks_from_Us(1000000)) {
+            driver_at = now;
+            driver_fault = !tmc2209_online();
+        }
+        if (rebooting && (int32_t)(now - boot_at) >= 0) {
+            USBFS->BASE_CTRL = 0;
+            AFIO->CTLR &= ~USB_IOEN;
+            Delay_Ms(20);
+            funRebootToBootloader();
+        }
         if (!USBFSCTX.USBFS_DevConfig) {
-            stop();
-            used = overflow = 0;
+            disable_driver("");
+            lease_seen = false;
+            used = tx_offset = tx_length = 0;
+            rx_tail = rx_head;
+            discard = false;
             continue;
         }
-        // Take a coherent snapshot of the IRQ-owned CDC receive buffer.
-        uint8_t packet[USBFS_PACKET_SIZE];
-        NVIC_DisableIRQ(USB_IRQn);
-        unsigned count = usb_inbuf_idx;
-        memcpy(packet, usb_inputbuffer, count);
-        usb_inbuf_idx = 0;
-        NVIC_EnableIRQ(USB_IRQn);
-        HandleUSBInput(count, packet);
-
-        uint32_t now = SysTick->CNT;
-        if (remaining && (int32_t)(now - next_step) >= 0) {
-            funDigitalWrite(STEP, 1);
-            Delay_Us(4);
-            funDigitalWrite(STEP, 0);
-            next_step = now + Ticks_from_Us(PERIOD_US);
-            if (--remaining == 0)
-                stop();
+        motion_tick(now);
+        transmit();
+        if (tx_offset == tx_length) {
+            tx_offset = tx_length = 0;
+            receive();
+            if (!tx_length && now - report_at >= Ticks_from_Us(250000)) {
+                report_at = now;
+                telemetry();
+            }
         }
     }
 }
