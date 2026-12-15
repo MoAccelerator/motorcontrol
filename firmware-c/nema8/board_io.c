@@ -110,9 +110,13 @@ void board_io_init(void)
     ADC1->RSQR3 = ADC_Channel_7;
     ADC1->SAMPTR2 = 7u << (3 * ADC_Channel_7);
     ADC1->CTLR2 = ADC_ADON | ADC_EXTSEL;
-    funDigitalWrite(PC14, 1);
-    funDigitalWrite(PC15, 1);
     USBPD_Init(eUSBPD_VCC_3V3);
+    // This board provides its own Rd resistors. Match WCH's floating GPIO
+    // configuration and low attach comparator threshold for sink detection.
+    funPinMode(PC14, GPIO_CFGLR_IN_FLOAT);
+    funPinMode(PC15, GPIO_CFGLR_IN_FLOAT);
+    USBPD->PORT_CC1 = (USBPD->PORT_CC1 & ~CC_CMP_MASK) | CC_CMP_22;
+    USBPD->PORT_CC2 = (USBPD->PORT_CC2 & ~CC_CMP_MASK) | CC_CMP_22;
 }
 
 int board_vm_mv(void)
@@ -139,6 +143,8 @@ bool board_pd_request(unsigned volts)
 
 unsigned board_pd_requested(void) { return requested; }
 const char *board_pd_error(void) { return pd_error; }
+unsigned board_pd_state(void) { return USBPD_GetState(); }
+unsigned board_pd_source_profiles(void) { return USBPD_GetCapabilities(NULL); }
 
 bool board_pd_ready(int vm_mv)
 {
@@ -152,13 +158,14 @@ void board_pd_tick(int vm_mv)
     uint32_t now = SysTick->CNT;
     if ((uint32_t)(now - last_pd_tick) < Ticks_from_Us(2000)) return;
     last_pd_tick = now;
-    if (vm_mv < 3500) {
-        if (USBPD_GetState() != eSTATE_IDLE) USBPD_Reset();
-        if (accepted) {
-            sent = accepted = false;
-            pd_error = "PWR disconnected";
-        }
-    } else if (USBPD_SinkNegotiate() == eUSBPD_OK && requested && !pd_error) {
+    if (vm_mv < 3500 && accepted) {
+        USBPD_Reset();
+        sent = accepted = false;
+        pd_error = "PWR disconnected";
+    }
+    // Listen for a source even if the ADC sees no power. Keep a higher-voltage
+    // request gated on a healthy default VBUS path through the fuse and diode.
+    if (USBPD_SinkNegotiate() == eUSBPD_OK && vm_mv >= 3500 && requested && !pd_error) {
         if (sent) {
             accepted = true;
         } else if (!(USBPD->CONTROL & PD_TX_EN)) {
@@ -182,6 +189,8 @@ void board_pd_tick(int vm_mv)
     }
     if (requested && !pd_error && !board_pd_ready(vm_mv) &&
         (uint32_t)(now - requested_at) > Ticks_from_Us(4500000)) {
-        pd_error = vm_mv < 3500 ? "No voltage detected on PWR" : "USB-PD contract or motor rail voltage could not be verified";
+        pd_error = vm_mv >= 3500 ? "USB-PD contract or motor rail voltage could not be verified" :
+                   board_pd_source_profiles() ? "USB-PD source detected but PWR voltage is missing on the motor rail" :
+                   "No USB-PD source or motor voltage detected on PWR";
     }
 }

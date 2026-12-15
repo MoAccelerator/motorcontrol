@@ -12,3 +12,5 @@ bool board_pd_request(unsigned volts);
 unsigned board_pd_requested(void);
 bool board_pd_ready(int vm_mv);
 const char *board_pd_error(void);
+unsigned board_pd_state(void);
+unsigned board_pd_source_profiles(void);

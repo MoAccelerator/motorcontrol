@@ -143,6 +143,7 @@ static void telemetry(void)
         "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"1.0.18\","
         "\"temperature_c\":%s,\"sensor_error\":%s,\"driver_fault_asserted\":%s,\"led_color\":\"%s\","
         "\"protected_rail_voltage_v\":%s,\"pd_voltage_requested\":%u,\"motor_power_ready\":%s,"
+        "\"pd_state\":%u,\"pd_source_profiles\":%u,"
         "\"power_error\":\"%s\",\"motor_enabled\":%s,\"motor_holding\":%s,\"motion_mode\":\"%s\","
         "\"position_full_steps\":%s,\"stop_reason\":\"%s\","
         "\"current_a\":null,\"current_available\":false,\"usb_name_supported\":false,"
@@ -157,6 +158,7 @@ static void telemetry(void)
         temperature_ok ? decimal(temp, temperature, 100) : "null",
         boolean(!temperature_ok), boolean(driver_fault), led_color,
         vm_mv < 0 ? "null" : decimal(rail, vm_mv / 10, 100), board_pd_requested(), boolean(powered),
+        board_pd_state(), board_pd_source_profiles(),
         power_error ? power_error : powered ? "" : "Waiting for a verified USB-PD contract",
         boolean(mode != IDLE), boolean(mode == HOLDING), mode == FINITE ? "steps" :
         mode == CONTINUOUS ? "continuous" : mode == BRAKING ? "braking" : "stopped",
