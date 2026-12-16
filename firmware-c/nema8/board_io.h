@@ -7,6 +7,8 @@ void board_io_init(void);
 void board_led(uint8_t red, uint8_t green, uint8_t blue);
 int board_vm_mv(void);
 bool board_temperature(int *centic);
+int board_encoder_raw(void);
+bool board_power_detached(int vm_mv);
 void board_pd_tick(int vm_mv);
 bool board_pd_request(unsigned volts);
 unsigned board_pd_requested(void);

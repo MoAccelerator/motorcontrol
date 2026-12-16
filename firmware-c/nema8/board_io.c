@@ -11,6 +11,7 @@
 #define VM_ADC PA7
 #define TMP102_WRITE 0x90
 #define TMP102_READ 0x91
+#define MT6701_WRITE (0x06 << 1)
 
 static unsigned requested;
 static bool sent;
@@ -97,6 +98,25 @@ bool board_temperature(int *centic)
     return ok;
 }
 
+// Diagnostic only. A responding encoder does not imply a fitted shaft magnet.
+int board_encoder_raw(void)
+{
+    unsigned raw = 0;
+    for (unsigned reg = 3; reg <= 4; ++reg) {
+        if (!funDigitalRead(I2C_SCL) || !funDigitalRead(I2C_SDA)) return -1;
+        i2c_start();
+        bool ok = i2c_write(MT6701_WRITE) && i2c_write(reg);
+        if (ok) {
+            i2c_start();
+            ok = i2c_write(MT6701_WRITE | 1);
+            if (ok) raw = (raw << 8) | i2c_read(true);
+        }
+        i2c_stop();
+        if (!ok) return -1;
+    }
+    return raw >> 2;
+}
+
 void board_io_init(void)
 {
     funDigitalWrite(I2C_SCL, 1);
@@ -145,6 +165,14 @@ unsigned board_pd_requested(void) { return requested; }
 const char *board_pd_error(void) { return pd_error; }
 unsigned board_pd_state(void) { return USBPD_GetState(); }
 unsigned board_pd_source_profiles(void) { return USBPD_GetCapabilities(NULL); }
+
+bool board_power_detached(int vm_mv)
+{
+    // DATA alone can bias VM to ~1.5 V. Check both CC lines as well as the
+    // divider and negotiation state before entering the ROM bootloader.
+    return vm_mv >= 0 && vm_mv < 2000 && !accepted && USBPD_GetState() == eSTATE_IDLE &&
+           !board_pd_source_profiles() && GetActiveCCLine() == eUSBPD_CCNONE;
+}
 
 bool board_pd_ready(int vm_mv)
 {

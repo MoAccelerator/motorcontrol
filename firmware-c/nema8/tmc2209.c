@@ -3,8 +3,18 @@
 
 #define UART_PIN PA3
 #define BIT_US 52  // Approximately 19200 baud, 8N1.
+#define REG_GCONF 0x00
+#define REG_GSTAT 0x01
 #define REG_IFCNT 0x02
+#define REG_IOIN 0x06
 #define REG_IHOLD_IRUN 0x10
+#define REG_MSCNT 0x6a
+#define REG_CHOPCONF 0x6c
+#define REG_DRV_STATUS 0x6f
+
+#define GCONF_ANALOG_VREF (1u << 0)
+#define GCONF_SPREADCYCLE (1u << 2)
+#define GCONF_PDN_DISABLE (1u << 6)
 
 static uint8_t crc8(const uint8_t *data, unsigned length)
 {
@@ -41,9 +51,9 @@ static void transmit(uint8_t *frame, unsigned length)
     funPinMode(UART_PIN, GPIO_CFGLR_IN_PUPD); // latch high selects pull-up
 }
 
-static int read_counter(uint8_t *counter)
+static int read_register(uint8_t reg, uint32_t *value)
 {
-    uint8_t request[] = {0x05, 0, REG_IFCNT, 0};
+    uint8_t request[] = {0x05, 0, reg, 0};
     uint8_t response[8] = {0};
     transmit(request, sizeof(request));
     for (unsigned i = 0; i < sizeof(response); ++i) {
@@ -62,28 +72,54 @@ static int read_counter(uint8_t *counter)
             return 0;
     }
     if (response[0] != 0x05 || response[1] != 0xff ||
-        response[2] != REG_IFCNT || response[7] != crc8(response, 7))
+        response[2] != reg || response[7] != crc8(response, 7))
         return 0;
 
-    *counter = response[6];
+    *value = ((uint32_t)response[3] << 24) | ((uint32_t)response[4] << 16) |
+             ((uint32_t)response[5] << 8) | response[6];
     return 1;
+}
+
+static void write_register(uint8_t reg, uint32_t value)
+{
+    uint8_t frame[] = {0x05, 0, 0x80 | reg, value >> 24, value >> 16, value >> 8, value, 0};
+    transmit(frame, sizeof(frame));
 }
 
 int tmc2209_online(void)
 {
-    uint8_t counter;
-    return read_counter(&counter);
+    uint32_t counter;
+    return read_register(REG_IFCNT, &counter);
+}
+
+int tmc2209_read_inputs(uint32_t *inputs)
+{
+    return read_register(REG_IOIN, inputs);
+}
+
+int tmc2209_read_drive(uint32_t *drive)
+{
+    return read_register(REG_DRV_STATUS, drive);
+}
+
+int tmc2209_status(struct tmc2209_status *s)
+{
+    return read_register(REG_GCONF, &s->gconf) && read_register(REG_GSTAT, &s->gstat) &&
+           read_register(REG_IFCNT, &s->ifcnt) && tmc2209_read_inputs(&s->ioin) &&
+           read_register(REG_MSCNT, &s->mscnt) && read_register(REG_CHOPCONF, &s->chopconf) &&
+           tmc2209_read_drive(&s->drv_status);
 }
 
 int tmc2209_prepare_jog(void)
 {
-    uint8_t before, after;
-    // ADDR=0 (MS1/MS2 grounded), IHOLD=2, IRUN=9 (10/32), IHOLDDELAY=1.
-    uint8_t current[] = {0x05, 0, 0x80 | REG_IHOLD_IRUN, 0, 1, 9, 2, 0};
-    if (!read_counter(&before))
-        return 0;
-    transmit(current, sizeof(current));
-    if (!read_counter(&after))
-        return 0;
-    return after == (uint8_t)(before + 1);
+    // SPREAD, MS1 and MS2 are grounded. Select current-mode operation for
+    // short jogs without StealthChop's standstill tuning interval. Keep the
+    // external sense resistors, analog ceiling and 1/8-step pin selection.
+    const uint32_t config = GCONF_ANALOG_VREF | GCONF_SPREADCYCLE | GCONF_PDN_DISABLE;
+    uint32_t before, after, actual;
+    if (!read_register(REG_IFCNT, &before)) return 0;
+    write_register(REG_GCONF, config);
+    write_register(REG_IHOLD_IRUN, (1u << 16) | (9u << 8) | 2u);
+    return read_register(REG_IFCNT, &after) && after == (uint8_t)(before + 2) &&
+           read_register(REG_GCONF, &actual) && (actual & 0x3ff) == config;
 }

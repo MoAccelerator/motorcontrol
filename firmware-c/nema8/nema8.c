@@ -8,6 +8,10 @@
 #define STANDBY PA4
 #define STEP PB11
 #define ENABLE_N PB12
+#define IOIN_ENN (1u << 0)
+#define IOIN_DIAG (1u << 4)
+#define IOIN_STEP (1u << 7)
+#define IOIN_DIR (1u << 9)
 #define HW_RESOLUTION 8
 #define MAX_STEPS 100000
 #define LEASE_US 1500000
@@ -22,10 +26,11 @@ static bool temperature_ok, hold_at_end, driver_fault;
 static unsigned pulses_left, speed, target, acceleration, floor_speed;
 static uint32_t next_step, ramp_at, lease_at, boot_at;
 static uint32_t identify_until;
+static uint32_t start_inputs;
 static const char *stop_reason = "";
 static const char *led_color = "off";
 static bool lease_seen, rebooting;
-static bool identifying;
+static bool identifying, report_change;
 
 static volatile uint16_t rx_head, rx_tail;
 static volatile bool rx_overflow;
@@ -43,12 +48,16 @@ static void update_led(uint32_t now)
     if (identifying && (int32_t)(now - identify_until) >= 0) identifying = false;
     bool alarm = driver_fault || !temperature_ok || temperature >= 7500;
     bool blink = identifying && (now / Ticks_from_Us(125000)) % 2;
-    bool powered = board_pd_ready(vm_mv);
-    const char *color = alarm ? "red" : blink ? "white" : powered ? "green" : "blue";
+    bool moving = mode == FINITE || mode == CONTINUOUS || mode == BRAKING;
+    bool waiting = !board_pd_ready(vm_mv);
+    const char *color = alarm ? "red" : blink ? "white" : waiting ? "yellow" :
+                        moving ? "blue" : "green";
     if (!strcmp(led_color, color)) return;
     led_color = color;
-    board_led(alarm || blink ? 18 : 0, !alarm && (blink || powered) ? 18 : 0,
-              !alarm && (blink || !powered) ? 18 : 0);
+    board_led(alarm || blink || waiting ? 18 : 0,
+              !alarm && (blink || waiting || !moving) ? 18 : 0,
+              !alarm && (blink || (!waiting && moving)) ? 18 : 0);
+    report_change = true;
 }
 
 static void disable_driver(const char *reason)
@@ -149,7 +158,7 @@ static void telemetry(void)
     tx_length = mini_snprintf(tx, sizeof(tx),
         "{\"type\":\"telemetry\",\"protocol\":3,\"board_id\":\"ch32x035_tmc2209_nema8\","
         "\"board\":\"NEMA8\",\"device_name\":\"NEMA8\",\"device_id\":\"nema8-%08x%08x%08x\","
-        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"1.0.19\","
+        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"1.0.20\","
         "\"temperature_c\":%s,\"sensor_error\":%s,\"driver_fault_asserted\":%s,\"led_color\":\"%s\","
         "\"protected_rail_voltage_v\":%s,\"pd_voltage_requested\":%u,\"motor_power_ready\":%s,"
         "\"pd_state\":%u,\"pd_source_profiles\":%u,"
@@ -181,6 +190,41 @@ static void ack(unsigned id, const char *error)
     tx_length += mini_snprintf(tx + tx_length, available,
         "{\"type\":\"ack\",\"id\":%u,\"ok\":%s,\"error\":\"%s\"}\n",
         id, boolean(!error), error ? error : "");
+}
+
+static void driver_status(unsigned id)
+{
+    if (!board_pd_ready(vm_mv)) {
+        ack(id, "USB-PD motor supply is not ready");
+        return;
+    }
+    // A full register dump would interrupt the step train. Permit a single
+    // live load sample only in a long gap between slow finite steps.
+    if (mode != IDLE) {
+        uint32_t drive;
+        if (mode != FINITE || target > 64000 ||
+            (int32_t)(next_step - funSysTick32()) < (int32_t)Ticks_from_Us(10000)) {
+            ack(id, "Stop the motor or sample between slow steps");
+        } else if (!tmc2209_read_drive(&drive)) {
+            ack(id, "TMC2209 UART did not answer");
+        } else {
+            tx_length += mini_snprintf(tx + tx_length, sizeof(tx) - tx_length,
+                "{\"type\":\"ack\",\"id\":%u,\"ok\":true,\"drv_status\":%u,\"start_ioin\":%u}\n",
+                id, (unsigned)drive, (unsigned)start_inputs);
+        }
+        return;
+    }
+    struct tmc2209_status s;
+    if (!tmc2209_status(&s)) {
+        ack(id, "TMC2209 UART did not answer");
+        return;
+    }
+    tx_length += mini_snprintf(tx + tx_length, sizeof(tx) - tx_length,
+        "{\"type\":\"ack\",\"id\":%u,\"ok\":true,\"gconf\":%u,\"gstat\":%u,\"ifcnt\":%u,"
+        "\"ioin\":%u,\"start_ioin\":%u,\"mscnt\":%u,\"chopconf\":%u,\"drv_status\":%u,\"encoder_raw\":%d}\n",
+        id, (unsigned)s.gconf, (unsigned)s.gstat, (unsigned)s.ifcnt, (unsigned)s.ioin,
+        (unsigned)start_inputs, (unsigned)s.mscnt, (unsigned)s.chopconf,
+        (unsigned)s.drv_status, board_encoder_raw());
 }
 
 struct field { const char *key, *value; unsigned key_len, value_len; bool quoted; };
@@ -296,7 +340,7 @@ static const char *start_move(const struct request *request, bool jog)
     if (starting) {
         disable_driver("");
         driver_fault = !tmc2209_prepare_jog() && !tmc2209_prepare_jog();
-        if (driver_fault) return "TMC2209 UART current setup failed";
+        if (driver_fault) return "TMC2209 UART configuration failed";
     }
     unsigned multiplier = HW_RESOLUTION / factor;
     target = selected_speed * multiplier;
@@ -306,14 +350,30 @@ static const char *start_move(const struct request *request, bool jog)
     pulses_left = (unsigned)steps * multiplier;
     if (starting || direction != sign) {
         speed = floor_speed;
-        next_step = funSysTick32() + Ticks_from_Us(10000);
         funDigitalWrite(DIR, sign == 1);
+        funDigitalWrite(ENABLE_N, 0);
+        if (starting) {
+            // Read the driver's pins, not the MCU's output latch. Do this
+            // before the first STEP edge, never during a running jog.
+            start_inputs = 0;
+            bool valid = tmc2209_read_inputs(&start_inputs) || tmc2209_read_inputs(&start_inputs);
+            if (!valid || (start_inputs & (IOIN_ENN | IOIN_DIAG | IOIN_STEP)) ||
+                !!(start_inputs & IOIN_DIR) != (sign == 1)) {
+                driver_fault = true;
+                disable_driver(!valid ? "TMC2209 input read failed" :
+                    start_inputs & IOIN_ENN ? "TMC2209 enable stayed high" :
+                    start_inputs & IOIN_DIAG ? "TMC2209 diagnostic fault" :
+                    "TMC2209 STEP or DIR input mismatch");
+                return stop_reason;
+            }
+        }
+        next_step = funSysTick32() + Ticks_from_Us(10000);
     }
     direction = sign;
     ramp_at = funSysTick32();
     stop_reason = "";
     mode = finite ? FINITE : CONTINUOUS;
-    funDigitalWrite(ENABLE_N, 0);
+    update_led(ramp_at);
     return NULL;
 }
 
@@ -349,12 +409,11 @@ static void command(void)
         identifying = true;
         identify_until = funSysTick32() + Ticks_from_Us(1000000);
     } else if (matches(cmd, "driver_status", true)) {
-        if (mode != IDLE) error = "Stop the motor before probing the driver";
-        else if (!board_pd_ready(vm_mv)) error = "USB-PD motor supply is not ready";
-        else if (!tmc2209_online()) error = "TMC2209 UART did not answer";
+        driver_status(id);
+        return;
     } else if (matches(cmd, "bootloader", true)) {
         disable_driver("Stopped by user");
-        if (vm_mv < 0 || vm_mv >= 1000) error = "Disconnect PWR before flashing firmware";
+        if (!board_power_detached(vm_mv)) error = "Disconnect PWR before flashing firmware";
         else {
             boot_at = funSysTick32() + Ticks_from_Us(250000);
             rebooting = true;
@@ -449,6 +508,10 @@ int main(void)
         }
         if (rebooting && (int32_t)(now - boot_at) >= 0 &&
             (tx_offset == tx_length || now - boot_at >= Ticks_from_Us(1000000))) {
+            if (!board_power_detached(vm_mv)) {
+                rebooting = false;
+                continue;
+            }
             USBFS->BASE_CTRL = 0;
             AFIO->CTLR &= ~USB_IOEN;
             Delay_Ms(20);
@@ -467,8 +530,9 @@ int main(void)
         if (tx_offset == tx_length) {
             tx_offset = tx_length = 0;
             receive();
-            if (!tx_length && !rebooting && now - report_at >= Ticks_from_Us(250000)) {
+            if (!tx_length && !rebooting && (report_change || now - report_at >= Ticks_from_Us(250000))) {
                 report_at = now;
+                report_change = false;
                 telemetry();
             }
         }
