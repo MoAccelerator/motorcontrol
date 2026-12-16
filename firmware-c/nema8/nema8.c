@@ -69,13 +69,22 @@ static void finish_move(const char *reason)
     }
 }
 
+// CNT is 64-bit, but the motion clock stores the low 32 bits. Subtract
+// in that same width so a new heartbeat stays valid after ~89 s at 48 MHz.
+static bool heartbeat_current(uint32_t now)
+{
+    return lease_seen && now - lease_at <= Ticks_from_Us(LEASE_US);
+}
+
 static void motion_tick(uint32_t now)
 {
-    if (mode == IDLE) return;
-    if (!lease_seen || now - lease_at > Ticks_from_Us(LEASE_US)) {
-        disable_driver("Browser heartbeat lost");
+    // Latch expiry even while idle so a stale heartbeat cannot revive on wrap.
+    if (!heartbeat_current(now)) {
+        lease_seen = false;
+        if (mode != IDLE) disable_driver("Browser heartbeat lost");
         return;
     }
+    if (mode == IDLE) return;
     if (!board_pd_ready(vm_mv) || !temperature_ok || temperature >= 7500) {
         disable_driver(!temperature_ok ? "Temperature sensor fault" :
                        temperature >= 7500 ? "Thermal shutdown" : "Motor power lost");
@@ -140,7 +149,7 @@ static void telemetry(void)
     tx_length = mini_snprintf(tx, sizeof(tx),
         "{\"type\":\"telemetry\",\"protocol\":3,\"board_id\":\"ch32x035_tmc2209_nema8\","
         "\"board\":\"NEMA8\",\"device_name\":\"NEMA8\",\"device_id\":\"nema8-%08x%08x%08x\","
-        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"1.0.18\","
+        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"1.0.19\","
         "\"temperature_c\":%s,\"sensor_error\":%s,\"driver_fault_asserted\":%s,\"led_color\":\"%s\","
         "\"protected_rail_voltage_v\":%s,\"pd_voltage_requested\":%u,\"motor_power_ready\":%s,"
         "\"pd_state\":%u,\"pd_source_profiles\":%u,"
@@ -280,7 +289,7 @@ static const char *start_move(const struct request *request, bool jog)
     if (!factor || (sign != 1 && sign != -1) || selected_speed < 1000 || selected_speed > MAX_SPEED * 1000 ||
         selected_accel < 10000 || selected_accel > 4000000 || steps < 1 || steps > MAX_STEPS ||
         matches(find_field(request, "defer"), "true", false)) return "Invalid motion settings";
-    if (!lease_seen || SysTick->CNT - lease_at > Ticks_from_Us(LEASE_US)) return "Browser heartbeat required";
+    if (!heartbeat_current(funSysTick32())) return "Browser heartbeat required";
     if (!board_pd_ready(vm_mv)) return "USB-PD motor supply is not ready";
     if (!temperature_ok || temperature >= 6000) return "Temperature is unavailable or too high to start";
     bool starting = mode == IDLE || mode == HOLDING;
@@ -297,11 +306,11 @@ static const char *start_move(const struct request *request, bool jog)
     pulses_left = (unsigned)steps * multiplier;
     if (starting || direction != sign) {
         speed = floor_speed;
-        next_step = SysTick->CNT + Ticks_from_Us(10000);
+        next_step = funSysTick32() + Ticks_from_Us(10000);
         funDigitalWrite(DIR, sign == 1);
     }
     direction = sign;
-    ramp_at = SysTick->CNT;
+    ramp_at = funSysTick32();
     stop_reason = "";
     mode = finite ? FINITE : CONTINUOUS;
     funDigitalWrite(ENABLE_N, 0);
@@ -315,7 +324,7 @@ static void command(void)
     if (!parse_request(line, &request)) return;
     const struct field *cmd = find_field(&request, "cmd");
     if (matches(cmd, "heartbeat", true)) {
-        lease_at = SysTick->CNT;
+        lease_at = funSysTick32();
         lease_seen = true;
         return;
     }
@@ -338,7 +347,7 @@ static void command(void)
         else driver_fault = false;
     } else if (matches(cmd, "identify", true)) {
         identifying = true;
-        identify_until = SysTick->CNT + Ticks_from_Us(1000000);
+        identify_until = funSysTick32() + Ticks_from_Us(1000000);
     } else if (matches(cmd, "driver_status", true)) {
         if (mode != IDLE) error = "Stop the motor before probing the driver";
         else if (!board_pd_ready(vm_mv)) error = "USB-PD motor supply is not ready";
@@ -347,7 +356,7 @@ static void command(void)
         disable_driver("Stopped by user");
         if (vm_mv < 0 || vm_mv >= 1000) error = "Disconnect PWR before flashing firmware";
         else {
-            boot_at = SysTick->CNT + Ticks_from_Us(250000);
+            boot_at = funSysTick32() + Ticks_from_Us(250000);
             rebooting = true;
         }
     } else error = "Unsupported command";
@@ -415,13 +424,12 @@ int main(void)
     AFIO->CTLR = (AFIO->CTLR & ~(UDP_PUE_MASK | UDM_PUE_MASK)) |
                  USB_PHY_V33 | UDP_PUE_1K5 | USB_IOEN;
 
-    uint32_t voltage_at = SysTick->CNT, temperature_at = voltage_at, report_at = voltage_at, driver_at = voltage_at;
+    uint32_t voltage_at = funSysTick32(), temperature_at = voltage_at, report_at = voltage_at, driver_at = voltage_at;
     uint32_t led_at = voltage_at;
     vm_mv = board_vm_mv();
     temperature_ok = board_temperature(&temperature);
     for (;;) {
-        uint32_t now = SysTick->CNT;
-        if (lease_seen && now - lease_at > Ticks_from_Us(LEASE_US)) lease_seen = false;
+        uint32_t now = funSysTick32();
         if (now - voltage_at >= Ticks_from_Us(2000)) {
             voltage_at = now;
             vm_mv = board_vm_mv();
