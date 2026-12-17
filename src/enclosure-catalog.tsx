@@ -108,6 +108,7 @@ export const nema17ThinRoofCatalog: EnclosureCatalog = {
       id: "plain",
       title: "Plain cover with 0.54 mm roof",
       stl: "NEMA17-PCB-chamfer-0.54mm-roof-plain.stl",
+      step: "NEMA17-PCB-chamfer-0.54mm-roof-plain.step",
       notes: "Smooth underside.",
       height_mm: 9.3,
     },
@@ -115,6 +116,7 @@ export const nema17ThinRoofCatalog: EnclosureCatalog = {
       id: "grid",
       title: "Grid-reinforced cover with 0.54 mm roof",
       stl: "NEMA17-PCB-chamfer-0.54mm-roof-grid.stl",
+      step: "NEMA17-PCB-chamfer-0.54mm-roof-grid.step",
       notes: "Diagonal ribs are 0.60 mm wide and 2.16 mm deep, with 8 mm square openings.",
       height_mm: 9.3,
     },
@@ -122,6 +124,7 @@ export const nema17ThinRoofCatalog: EnclosureCatalog = {
       id: "plain-2mm",
       title: "Plain cover with 2 mm roof",
       stl: "NEMA17-PCB-chamfer-2.00mm-roof-plain.stl",
+      step: "NEMA17-PCB-chamfer-2.00mm-roof-plain.step",
       notes: "Smooth underside.",
       height_mm: 9.3,
     },
@@ -129,6 +132,7 @@ export const nema17ThinRoofCatalog: EnclosureCatalog = {
       id: "grid-2mm",
       title: "Grid-reinforced cover with 2 mm roof",
       stl: "NEMA17-PCB-chamfer-2.00mm-roof-grid.stl",
+      step: "NEMA17-PCB-chamfer-2.00mm-roof-grid.step",
       notes: "Diagonal ribs are 0.60 mm wide and 0.70 mm deep, with 8 mm square openings.",
       height_mm: 9.3,
     },
@@ -136,12 +140,20 @@ export const nema17ThinRoofCatalog: EnclosureCatalog = {
   sha256: {
     "NEMA17-PCB-chamfer-0.54mm-roof-plain.stl":
       "99938ba5f92fd8e77912ac8d7dc52e7fc86c2aba19ffddb2cd41023787a690af",
+    "NEMA17-PCB-chamfer-0.54mm-roof-plain.step":
+      "56fc2839957d35b555c931b29c239ec126801a00f3683af70e3448719c8195b0",
     "NEMA17-PCB-chamfer-0.54mm-roof-grid.stl":
       "89b9e5c94df11c803225e5bbc50f5b671041cb7cde2f837f469b406b06adc7ba",
+    "NEMA17-PCB-chamfer-0.54mm-roof-grid.step":
+      "25b455108bec031e10e345d83ae7d3c0ebde272f9f0f7f6254e6920378c8d6e3",
     "NEMA17-PCB-chamfer-2.00mm-roof-plain.stl":
       "cc57591d6e35b212cc840678fa0ce4b6bc610d74269fb93d87133775ed8f585b",
+    "NEMA17-PCB-chamfer-2.00mm-roof-plain.step":
+      "0d0099facd90af70a211c2259a6ca0a2163756c039be409882284f7af215b4b5",
     "NEMA17-PCB-chamfer-2.00mm-roof-grid.stl":
       "42ed0e59f9ba5cebd8d53511c0392163e6379e53b9d14b582795de926b11ff15",
+    "NEMA17-PCB-chamfer-2.00mm-roof-grid.step":
+      "8e36b5cdb6a69a306928f2e6ffeefc6a666129ba4740b075f289223d8458fcf8",
   },
 };
 
