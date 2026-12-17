@@ -337,7 +337,6 @@ class EnclosureAssetsTest(unittest.TestCase):
             "plain": (0.54, 0.54),
             "grid": (0.54, 2.70),
             "plain-2mm": (2.00, 2.00),
-            "grid-2mm": (2.00, 2.70),
         }
         self.assertCountEqual([p["id"] for p in catalog["parts"]], thicknesses.keys())
         self.assertEqual({url for url in links if url.startswith(directory)},

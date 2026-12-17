@@ -128,14 +128,6 @@ export const nema17ThinRoofCatalog: EnclosureCatalog = {
       notes: "Smooth underside.",
       height_mm: 9.3,
     },
-    {
-      id: "grid-2mm",
-      title: "Grid-reinforced cover with 2 mm roof",
-      stl: "NEMA17-PCB-chamfer-2.00mm-roof-grid.stl",
-      step: "NEMA17-PCB-chamfer-2.00mm-roof-grid.step",
-      notes: "Diagonal ribs are 0.60 mm wide and 0.70 mm deep, with 8 mm square openings.",
-      height_mm: 9.3,
-    },
   ],
   sha256: {
     "NEMA17-PCB-chamfer-0.54mm-roof-plain.stl":
@@ -150,10 +142,6 @@ export const nema17ThinRoofCatalog: EnclosureCatalog = {
       "cc57591d6e35b212cc840678fa0ce4b6bc610d74269fb93d87133775ed8f585b",
     "NEMA17-PCB-chamfer-2.00mm-roof-plain.step":
       "0d0099facd90af70a211c2259a6ca0a2163756c039be409882284f7af215b4b5",
-    "NEMA17-PCB-chamfer-2.00mm-roof-grid.stl":
-      "42ed0e59f9ba5cebd8d53511c0392163e6379e53b9d14b582795de926b11ff15",
-    "NEMA17-PCB-chamfer-2.00mm-roof-grid.step":
-      "8e36b5cdb6a69a306928f2e6ffeefc6a666129ba4740b075f289223d8458fcf8",
   },
 };
 
