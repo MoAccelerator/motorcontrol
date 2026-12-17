@@ -341,8 +341,13 @@ class EnclosureAssetsTest(unittest.TestCase):
         }
         self.assertCountEqual([p["id"] for p in catalog["parts"]], thicknesses.keys())
         self.assertEqual({url for url in links if url.startswith(directory)},
-                         {directory + p["stl"] for p in catalog["parts"]})
+                         {directory + p[kind] for p in catalog["parts"] for kind in ("stl", "step")})
         for part in catalog["parts"]:
+            self.assertEqual(part["step"], Path(part["stl"]).with_suffix(".step").name)
+            step = (ROOT / "dist" / directory / part["step"]).read_bytes()
+            self.assertEqual(hashlib.sha256(step).hexdigest(), catalog["sha256"][part["step"]])
+            self.assertTrue(step.startswith(b"ISO-10303-21;"))
+            self.assertEqual(step.count(b"MANIFOLD_SOLID_BREP("), 1)
             data = (ROOT / "dist" / directory / part["stl"]).read_bytes()
             self.assertEqual(hashlib.sha256(data).hexdigest(), catalog["sha256"][part["stl"]])
             # Sample a cell center and the center of one diagonal rib.
