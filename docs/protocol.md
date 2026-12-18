@@ -9,7 +9,8 @@ Newline-delimited JSON at 115200 baud. Protocol version remains **3**; the new c
 | `stop` | `id` | Release motor coils |
 | `start` | `id`, `mode`, `resolution`, `direction`, `speed_sps`, optional `steps` | Start explicit motion after safety checks |
 | `set_threshold` | `id`, `threshold_c` | Persist alarm threshold while stopped |
-| `beep` | `id` | Play a 600 ms test tone |
+| `beep` | `id` | Play a 600 ms test tone on the board buzzer |
+| `identify` | `id` | Blink the status LED when `capabilities.identify_led_supported` is true |
 | `set_device_name` | `id`, `name` | Persist USB name while stopped; acknowledge before reset after 750 ms |
 
 `mode` is `steps` or `continuous`; `direction` is `1` or `-1`. Counts and speed use the selected resolution. A supported resolution is a key in `capabilities.resolutions`; its value is the number of increments per full motor step. For example `quarter: 4` means four increments per full step, only when supported by the connected driver.
@@ -29,6 +30,8 @@ Telemetry runs every 250 ms and retains existing protocol-3 fields (temperature/
 - `start_below_c`, `shutdown_c`, `threshold_min_c`, `threshold_max_c`.
 - `heartbeat_timeout_ms`, `buzzer_hz`.
 - `step_note`, `current_note`.
+
+Boards with both an identification LED and a buzzer advertise `identify_led_supported: true` and a positive `buzzer_hz`. The motor menu then offers separate **Blink to find it** and **Test buzzer** actions. CH32 NEMA17 firmware v0.1.1 accepts `beep` while idle on DATA alone. It reports `buzzer_on` during the tone and cancels it on Stop, motion or USB disconnect.
 
 The dashboard uses these fields to populate options, limits, estimates and hardware labels. Older version-3 firmware without capabilities falls back to the original board values. `current_a: null` / `current_available: false` means no measurement; it is not zero current. `usb_name_supported: false` means the rename control is unavailable, without disabling motion commands.
 

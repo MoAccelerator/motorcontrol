@@ -700,8 +700,8 @@ export class MotorDevice {
 
   // ── other board actions ───────────────────────────────────────────────
 
-  async beep(): Promise<void> {
-    try { await this.send(this.caps.identify_led_supported ? "identify" : "beep"); }
+  async signal(command: "identify" | "beep"): Promise<void> {
+    try { await this.send(command); }
     catch (error) { this.fail((error as Error).message); }
   }
 

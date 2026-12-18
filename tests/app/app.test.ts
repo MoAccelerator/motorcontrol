@@ -179,11 +179,12 @@ test("CH32 NEMA17 uses the shared stepper card from either chooser and on reconn
   const info = { usbVendorId: 0x1209, usbProductId: 0xd035 };
   const telemetry = {
     type: "telemetry", protocol: 3, board_id: "ch32x035_ss8812t_nema17", device_id: "ch17-test",
-    firmware: "native-c-ch32", firmware_version: "0.1.0", temperature_c: 21.5,
+    firmware: "native-c-ch32", firmware_version: "0.1.1", temperature_c: 21.5,
     motor_power_ready: true, pd_voltage_requested: 9, usb_name_supported: false,
-    capabilities: { resolutions: { full: 1, half: 2, quarter: 4 }, pd_voltages: [9] },
+    capabilities: { buzzer_hz: 4000, identify_led_supported: true, resolutions: { full: 1, half: 2, quarter: 4 }, pd_voltages: [9] },
   };
   for (const path of ["auto", "nema17", "restore"]) {
+    const commands: string[] = [];
     const port: PortLike = {
       getInfo: () => info, readable: null, writable: null,
       async open() {
@@ -193,7 +194,9 @@ test("CH32 NEMA17 uses the shared stepper card from either chooser and on reconn
         this.writable = new WritableStream({ write(bytes) {
           const line = new TextDecoder().decode(bytes).trim();
           if (line === "status") return emit(telemetry);
-          emit({ type: "ack", id: JSON.parse(line).id, ok: true });
+          const { cmd, id } = JSON.parse(line);
+          commands.push(cmd);
+          emit({ type: "ack", id, ok: true });
         } });
       },
       async close() { this.readable = this.writable = null; },
@@ -217,6 +220,10 @@ test("CH32 NEMA17 uses the shared stepper card from either chooser and on reconn
     assert.equal(device.board.family, "nema17");
     assert.equal(device.blockedReason(), null);
     assert.equal(device.resolutions.quarter, 4);
+    assert.equal(device.caps.buzzer_hz, 4000);
+    await device.signal("identify");
+    await device.signal("beep");
+    assert.deepEqual(commands.filter(c => c !== "status"), ["identify", "beep"]);
     assert.equal(firmwareState(device.last, null).outdated, false);
     assert.equal(firmwareState(device.last, null).image, null);
   }
