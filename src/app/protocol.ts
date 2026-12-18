@@ -16,6 +16,8 @@ export interface Capabilities {
   jog_update_supported?: boolean;
   deceleration_supported?: boolean;
   hold_position_supported?: boolean;
+  identify_led_supported?: boolean;
+  buzzer_hz?: number;
   pd_voltages?: number[];
   pd_settle_ms?: number;
   power_arm_required?: boolean;
@@ -42,6 +44,7 @@ export interface Telemetry {
   current_available?: boolean;
   /** "off", a colour name, or "on" for a single-colour LED. */
   led_color?: string;
+  buzzer_on?: boolean;
   sensor_error?: string | boolean | null;
   thermal_alert?: boolean;
   driver_fault_asserted?: boolean;

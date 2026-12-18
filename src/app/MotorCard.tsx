@@ -174,6 +174,7 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
     return () => document.removeEventListener("pointerdown", close);
   }, []);
   const s = device.settings, usable = device.live;
+  const blink = device.caps.identify_led_supported;
   const localName = device.isCh32 && !device.last?.usb_name_supported;
   const offered = (device.caps.pd_voltages ?? []).filter((v) => v > 5);
   const voltage = motorVoltage(device.caps.pd_voltages, s.voltage, device.board.defaultVoltage);
@@ -227,9 +228,22 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
                   onChange={(event) => device.updateSettings({ showCurrents: event.target.checked })} />
                 Show coil currents
               </label>
-              <button type="button" disabled={!usable} onClick={() => void device.beep()}>
-                {device.caps.identify_led_supported ? "Blink to find it" : "Beep to find it"}
-              </button>
+              {blink ? (
+                <button type="button" disabled={!usable} onClick={() => void device.signal("identify")}>
+                  Blink to find it
+                </button>
+              ) : (
+                <button type="button" disabled={!usable} onClick={() => void device.signal("beep")}>
+                  Beep to find it
+                </button>
+              )}
+              {blink && (device.caps.buzzer_hz ?? 0) > 0 ? (
+                <button type="button" disabled={!usable || device.last?.motor_enabled || device.last?.buzzer_on}
+                  title={device.last?.motor_enabled ? "Stop the motor before testing the buzzer" : "Play a short tone on this board"}
+                  onClick={() => void device.signal("beep")}>
+                  {device.last?.buzzer_on ? "Testing buzzer…" : "Test buzzer"}
+                </button>
+              ) : null}
               <button type="button" className="isDanger" onClick={() => void store.remove(device)}>Remove from list</button>
             </>
           ) : view === "keys" ? (
