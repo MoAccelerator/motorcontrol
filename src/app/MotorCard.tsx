@@ -174,6 +174,7 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
     return () => document.removeEventListener("pointerdown", close);
   }, []);
   const s = device.settings, usable = device.live;
+  const localName = device.isCh32 && !device.last?.usb_name_supported;
   const offered = (device.caps.pd_voltages ?? []).filter((v) => v > 5);
   const voltage = motorVoltage(device.caps.pd_voltages, s.voltage, device.board.defaultVoltage);
   const back = () => setView("main");
@@ -200,14 +201,14 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
         <div className="motorMenuPanel">
           {view === "main" ? (
             <>
-              {device.last?.usb_name_supported ? (
+              {device.last?.usb_name_supported || localName ? (
                 <form onSubmit={(event) => { event.preventDefault(); void device.rename(name); }}>
                   <label htmlFor={device.key + "-name"}>Name</label>
                   <div className="menuRow">
                     <input id={device.key + "-name"} value={name} maxLength={32} onChange={(event) => setName(event.target.value)} disabled={!usable} />
                     <button type="submit" disabled={!usable || name.trim() === device.name}>Save</button>
                   </div>
-                  <p className="menuHint">Saved on the motor. It restarts to apply the name.</p>
+                  <p className="menuHint">{localName ? "Saved in this browser for this board." : "Saved on the motor. It restarts to apply the name."}</p>
                 </form>
               ) : null}
               <div className="menuLinks">
@@ -221,10 +222,14 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
                 Reverse direction
               </label>
               <label className="menuCheck">
-                <input type="checkbox" checked={s.showCurrents} onChange={(event) => device.updateSettings({ showCurrents: event.target.checked })} />
+                <input type="checkbox" checked={s.showCurrents && device.caps.current_measurement_supported !== false}
+                  disabled={device.caps.current_measurement_supported === false}
+                  onChange={(event) => device.updateSettings({ showCurrents: event.target.checked })} />
                 Show coil currents
               </label>
-              <button type="button" disabled={!usable} onClick={() => void device.beep()}>Beep to find it</button>
+              <button type="button" disabled={!usable} onClick={() => void device.beep()}>
+                {device.caps.identify_led_supported ? "Blink to find it" : "Beep to find it"}
+              </button>
               <button type="button" className="isDanger" onClick={() => void store.remove(device)}>Remove from list</button>
             </>
           ) : view === "keys" ? (

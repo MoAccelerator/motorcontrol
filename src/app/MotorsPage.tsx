@@ -19,6 +19,11 @@ function useKeyboard(store: MotorStore) {
   useEffect(() => {
     // Physical key → the motors it is holding down, and whether Shift was part of it.
     const held = new Map<string, { shift: boolean; devices: MotorDevice[] }>();
+    const stopBenchJogs = () => {
+      for (const device of store.devices) {
+        if (device.kind === "nema8" && device.port && (device.nema8Pending || device.nema8Status !== "idle")) void device.stop();
+      }
+    };
     const letGo = (codes: string[]) => {
       const released = new Set<MotorDevice>();
       for (const code of codes) {
@@ -57,6 +62,7 @@ function useKeyboard(store: MotorStore) {
     const release = () => {
       held.clear();
       for (const device of store.devices) device.arrowUp();
+      stopBenchJogs();
     };
     const hidden = () => { if (document.hidden) { held.clear(); store.stopAll(); } };
     const leaving = () => store.stopAll();
@@ -71,6 +77,7 @@ function useKeyboard(store: MotorStore) {
       window.removeEventListener("blur", release);
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", leaving);
+      stopBenchJogs();
     };
   }, [store]);
 }
@@ -126,6 +133,38 @@ function HowToVideo() {
   );
 }
 
+function Nema8Card({ device, store }: { device: MotorDevice; store: MotorStore }) {
+  const moving = device.live && device.nema8Status === "moving";
+  const ready = device.live && device.nema8Status === "idle";
+  const pending = device.nema8Pending;
+  let status = "Waiting for status…";
+  let statusClass = "";
+  if (device.lost) { status = "Unplugged"; statusClass = "is-unplugged"; }
+  else if (pending === "stop") { status = "Stopping…"; statusClass = "is-moving"; }
+  else if (pending) { status = "Starting jog…"; statusClass = "is-moving"; }
+  else if (moving) { status = "Moving"; statusClass = "is-moving"; }
+  else if (ready) { status = "Connected · Idle"; statusClass = "is-ready"; }
+  return (
+    <li className="motor motorBench">
+      <div className="motorHead">
+        <div>
+          <h2>{device.name}</h2>
+          <p className="motorMeta">TMC2209 · Bench firmware</p>
+        </div>
+        <span className={`pill ${statusClass}`} role="status">{status}</span>
+        <button type="button" className="linkButton" onClick={() => void store.remove(device)}>{device.lost ? "Remove" : "Disconnect"}</button>
+      </div>
+      <div className="arrows benchJog" role="group" aria-label="NEMA8 jog controls">
+        <button type="button" className="arrow" disabled={!device.canJogNema8} onClick={() => void device.jogNema8(-1)}>Jog reverse</button>
+        <button type="button" className="stop" disabled={!device.port || pending === "stop"} onClick={() => void device.stop()}>Stop</button>
+        <button type="button" className="arrow" disabled={!device.canJogNema8} onClick={() => void device.jogNema8(1)}>Jog forward</button>
+      </div>
+      <p className="motorMeta">Each jog runs up to 400 step pulses, about one second.</p>
+      {device.error && !device.lost ? <p className="motorIssue" role="alert">{device.error}</p> : null}
+    </li>
+  );
+}
+
 export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigate(event: MouseEvent<HTMLAnchorElement>, href: string): void }) {
   useKeyboard(store);
   const devices = store.devices;
@@ -161,7 +200,7 @@ export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigat
         <AddButtons store={store} large={false} />
       </div>
       <ul className="motors">
-        {devices.map((device) => (
+        {devices.map((device) => device.kind === "nema8" ? <Nema8Card key={device.key} device={device} store={store} /> : (
           <MotorCard key={device.key} device={device} store={store} onFirmware={(event) => onNavigate(event, "firmware.html")} />
         ))}
       </ul>

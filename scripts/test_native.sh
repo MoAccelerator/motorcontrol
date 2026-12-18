@@ -20,6 +20,10 @@ build/native-tests/test-settings
   firmware-c/current_stats.c tests/native/test_current.c -o build/native-tests/test-current
 build/native-tests/test-current
 
+"$compiler" -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize="$sanitize" \
+  -Itests/native/nema8 tests/native/test_nema8_protocol.c -o build/native-tests/test-nema8-protocol
+build/native-tests/test-nema8-protocol
+
 for driver in DRV8452 DRV8462; do
   "$compiler" -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -DCJSON_NESTING_LIMIT=8 "-DMOTOR_BOARD_${driver}=1" -DNEMA23_HOST_TEST=1 -fsanitize="$sanitize" \
     -Ifirmware-c -Itests/native tests/native/test_nema23.c firmware-c/nema23.c firmware-c/profile.c firmware-c/vendor/cJSON.c -lm -o "build/native-tests/test-nema23-$driver"

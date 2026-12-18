@@ -197,6 +197,11 @@ a { color: var(--blue); text-underline-offset: .2em; }
 .motorHead > div:first-child { flex: 1; min-width: 0; }
 .motorHead h2 { margin: 0; overflow: hidden; font-size: 1.35rem; font-weight: 650; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
 .motorMeta { margin: .2rem 0 0; color: var(--muted); font-size: .9rem; }
+.motor.motorBench { display: block; }
+.motorBench .motorHead { align-items: baseline; flex-wrap: wrap; }
+.benchJog { max-width: 34rem; }
+.benchJog .arrow { height: 3.5rem; padding: .25rem; font-size: 1rem; font-weight: 650; }
+.benchJog + .motorMeta { margin-top: .65rem; }
 .firmwareAlert {
   display: inline-grid;
   place-items: center;

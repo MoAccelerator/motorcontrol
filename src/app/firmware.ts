@@ -39,8 +39,9 @@ export interface FirmwareState {
 
 export function firmwareState(telemetry: Telemetry | null, manifest: Manifest | null): FirmwareState {
   const image = (telemetry?.board_id && manifest?.[telemetry.board_id]) || null;
-  const target = image?.version ?? requiredVersion;
-  const native = telemetry?.firmware === "native-c-pio";
+  // The SS8812T firmware has a separate version series from the RP2040 releases.
+  const target = image?.version ?? (telemetry?.board_id === "ch32x035_ss8812t_nema17" ? "0.1.0" : requiredVersion);
+  const native = telemetry?.firmware === "native-c-pio" || telemetry?.firmware === "native-c-ch32";
   const version = telemetry?.firmware_version;
   if (!native || !parse(version)) {
     return {
