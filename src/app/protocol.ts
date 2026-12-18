@@ -101,9 +101,10 @@ export interface SerialLike {
   addEventListener?(type: "connect" | "disconnect", listener: (event: Event) => void): void;
 }
 
-export const NEMA8_USB = { usbVendorId: 0x1209, usbProductId: 0xd035 };
+// NEMA8 and NEMA17 share this USB identity. Telemetry identifies the board.
+export const CH32_USB = { usbVendorId: 0x1209, usbProductId: 0xd035 };
 
-export function isNema8Port(port: PortLike | null): boolean {
+export function isCh32Port(port: PortLike | null): boolean {
   const info = port?.getInfo?.();
-  return info?.usbVendorId === NEMA8_USB.usbVendorId && info.usbProductId === NEMA8_USB.usbProductId;
+  return info?.usbVendorId === CH32_USB.usbVendorId && info.usbProductId === CH32_USB.usbProductId;
 }

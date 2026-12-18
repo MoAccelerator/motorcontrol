@@ -2,7 +2,7 @@ import type { Family } from "./boards";
 import { MotorDevice, type DeviceHost, type Notify } from "./device";
 import { firmwareState, sha256Hex, type Manifest } from "./firmware";
 import { isPresetKeys, keysId, nextKeys, rememberKeys, validKeys, type KeyScheme } from "./keys";
-import { isNema8Port, NEMA8_USB, type PortLike, type SerialLike } from "./protocol";
+import { isCh32Port, CH32_USB, type PortLike, type SerialLike } from "./protocol";
 
 const RP2040_VENDOR = 0x2e8a;
 const CUSTOM_KEYS = "motorcontrol:custom-keys";
@@ -144,7 +144,7 @@ export class MotorStore {
     const ports = (await this.options.serial?.getPorts?.().catch(() => [])) ?? [];
     return ports.filter((port) => {
       const vendor = port.getInfo?.().usbVendorId;
-      return (vendor === undefined || vendor === RP2040_VENDOR || isNema8Port(port)) && !this.devices.some((d) => d.port === port) && !this.opening.has(port);
+      return (vendor === undefined || vendor === RP2040_VENDOR || isCh32Port(port)) && !this.devices.some((d) => d.port === port) && !this.opening.has(port);
     });
   }
 
@@ -192,7 +192,7 @@ export class MotorStore {
   private async choose(expected: Family | null): Promise<void> {
     let port: PortLike;
     try {
-      const filters = [{ usbVendorId: RP2040_VENDOR }, ...(expected ? [] : [NEMA8_USB])];
+      const filters = [{ usbVendorId: RP2040_VENDOR }, ...(expected === null || expected === "nema17" ? [CH32_USB] : [])];
       port = await this.options.serial!.requestPort({ filters });
     } catch (error) {
       if ((error as Error).name !== "NotFoundError") this.options.notify("error", (error as Error).message, "detect");

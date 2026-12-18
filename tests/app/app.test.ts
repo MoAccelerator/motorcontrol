@@ -175,6 +175,53 @@ test("flags outdated and unverifiable firmware", () => {
   assert.deepEqual([unlisted.outdated, unlisted.image, unlisted.target], [true, null, "1.0.17"]);
 });
 
+test("CH32 NEMA17 uses the shared stepper card from either chooser and on reconnect", async (t) => {
+  const info = { usbVendorId: 0x1209, usbProductId: 0xd035 };
+  const telemetry = {
+    type: "telemetry", protocol: 3, board_id: "ch32x035_ss8812t_nema17", device_id: "ch17-test",
+    firmware: "native-c-ch32", firmware_version: "0.1.0", temperature_c: 21.5,
+    motor_power_ready: true, pd_voltage_requested: 9, usb_name_supported: false,
+    capabilities: { resolutions: { full: 1, half: 2, quarter: 4 }, pd_voltages: [9] },
+  };
+  for (const path of ["auto", "nema17", "restore"]) {
+    const port: PortLike = {
+      getInfo: () => info, readable: null, writable: null,
+      async open() {
+        let input!: ReadableStreamDefaultController<Uint8Array>;
+        const emit = (value: unknown) => input.enqueue(new TextEncoder().encode(JSON.stringify(value) + "\n"));
+        this.readable = new ReadableStream({ start(controller) { input = controller; emit(telemetry); } });
+        this.writable = new WritableStream({ write(bytes) {
+          const line = new TextDecoder().decode(bytes).trim();
+          if (line === "status") return emit(telemetry);
+          emit({ type: "ack", id: JSON.parse(line).id, ok: true });
+        } });
+      },
+      async close() { this.readable = this.writable = null; },
+    };
+    const serial: SerialLike = {
+      async getPorts() { return path === "restore" ? [port] : []; },
+      async requestPort(options) {
+        assert.deepEqual(options?.filters, [{ usbVendorId: 0x2e8a }, info]);
+        return port;
+      },
+    };
+    const store = new MotorStore({ serial, notify() {} });
+    t.after(async () => { for (const device of store.devices) await store.remove(device); });
+    if (path === "restore") await store.restore();
+    else if (path === "auto") await store.autoDetect();
+    else await store.add("nema17");
+    assert.equal(store.devices.length, 1, path);
+    const device = store.devices[0]!;
+    assert.equal(device.kind, "stepper");
+    assert.equal(device.isCh32, true);
+    assert.equal(device.board.family, "nema17");
+    assert.equal(device.blockedReason(), null);
+    assert.equal(device.resolutions.quarter, 4);
+    assert.equal(firmwareState(device.last, null).outdated, false);
+    assert.equal(firmwareState(device.last, null).image, null);
+  }
+});
+
 test("NEMA8 protocol 3 uses the common motion and settings model", async (t) => {
   const port: PortLike = {
     getInfo: () => ({ usbVendorId: 0x1209, usbProductId: 0xd035 }),

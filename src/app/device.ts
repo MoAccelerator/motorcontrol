@@ -1,6 +1,6 @@
 import { boardInfo, motorVoltage, type BoardInfo } from "./boards";
 import { validKeys, type KeyScheme } from "./keys";
-import { isNema8Port, type Ack, type Capabilities, type PortLike, type Telemetry } from "./protocol";
+import { isCh32Port, type Ack, type Capabilities, type PortLike, type Telemetry } from "./protocol";
 
 export type ControlMode = "jog" | "step" | "spin";
 
@@ -123,6 +123,7 @@ export class MotorDevice {
   get id(): string | null { return this.last?.device_id ?? null; }
   get board(): BoardInfo { return boardInfo(this.last); }
   get name(): string { return this.kind === "nema8" ? "NEMA8" : this.settings.displayName || this.last?.device_name || this.board.label; }
+  get isCh32(): boolean { return this.kind === "nema8" || this.last?.firmware === "native-c-ch32"; }
   get caps(): Capabilities { return this.last?.capabilities ?? {}; }
   get live(): boolean { return !!this.port && this.seen > 0 && this.host.now() - this.seen < LIVE_MS; }
   get nema8Pending(): Nema8Command | null { return this.nema8Action?.command ?? null; }
@@ -225,7 +226,7 @@ export class MotorDevice {
       // Very old firmware never reports an identity; it is accepted without one.
       const timer = setTimeout(() => resolve(this.kind), timeoutMs);
       this.firstFrame.push(() => { clearTimeout(timer); resolve(this.kind); });
-      if (isNema8Port(this.port)) this.pollNema8();
+      if (isCh32Port(this.port)) this.pollNema8();
     });
   }
 
@@ -263,7 +264,7 @@ export class MotorDevice {
   }
 
   receive(line: string): void {
-    if (isNema8Port(this.port) && !line.startsWith("{")) {
+    if (isCh32Port(this.port) && !line.startsWith("{")) {
       this.receiveNema8(line.trim());
       return;
     }
@@ -711,7 +712,7 @@ export class MotorDevice {
       this.host.notify("error", "Use 1 to 32 plain characters for the name.", this.key + ":name");
       return false;
     }
-    if (this.board.family === "nema8" && !this.last?.usb_name_supported) {
+    if (this.isCh32 && !this.last?.usb_name_supported) {
       this.updateSettings({ displayName: trimmed });
       return true;
     }

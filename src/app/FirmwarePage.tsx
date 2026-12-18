@@ -16,16 +16,16 @@ const boardNames: Record<string, string> = {
 function Row({ device, store }: { device: MotorDevice; store: MotorStore }) {
   const [confirming, setConfirming] = useState(false);
   const [bootStatus, setBootStatus] = useState("");
-  if (device.kind === "nema8" || device.board.family === "nema8") return (
+  if (device.isCh32) return (
     <li className="fwRow">
-      <MotorPreview family="nema8" dimmed={device.lost} />
+      <MotorPreview family={device.kind === "nema8" ? "nema8" : device.board.family} dimmed={device.lost} />
       <div className="fwInfo"><h2>{device.name}</h2><p>CH32X035 · {device.last?.firmware_version ?? "Bench firmware"}</p></div>
       <div className="fwAction">
         {device.caps.bootloader_supported ? (
           <button type="button" disabled={!device.live} onClick={async () => {
             try {
               await device.send("bootloader");
-              setBootStatus("USB bootloader requested. Run wchisp flash with the NEMA8 firmware binary.");
+              setBootStatus("USB bootloader requested. Use wchisp with the binary for this exact board.");
             } catch (error) { setBootStatus((error as Error).message); }
           }}>Enter WCH bootloader</button>
         ) : null}
@@ -129,13 +129,13 @@ export function FirmwarePage({ store }: { store: MotorStore }) {
       <section className="fwMore">
         <h2>Motorcontrol Desktop</h2>
         <p>
-          The desktop app for macOS and Windows updates NEMA17 motors without the drive step, and works in any browser.{" "}
+          The desktop app for macOS and Windows updates RP2040 NEMA17 motors without the drive step, and works in any browser.{" "}
           <a href={desktopUrl}>Download Motorcontrol Desktop</a>
         </p>
       </section>
 
       <details className="fwManual">
-        <summary>Manual install and recovery</summary>
+        <summary>RP2040 manual install and recovery</summary>
         <ol>
           <li>Unplug PWR. Unplug DATA.</li>
           <li>Hold the <strong>BOOT</strong> button and plug DATA back in. A drive named <strong>RPI-RP2</strong> appears.</li>

@@ -174,7 +174,7 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
     return () => document.removeEventListener("pointerdown", close);
   }, []);
   const s = device.settings, usable = device.live;
-  const localName = device.board.family === "nema8" && !device.last?.usb_name_supported;
+  const localName = device.isCh32 && !device.last?.usb_name_supported;
   const offered = (device.caps.pd_voltages ?? []).filter((v) => v > 5);
   const voltage = motorVoltage(device.caps.pd_voltages, s.voltage, device.board.defaultVoltage);
   const back = () => setView("main");

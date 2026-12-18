@@ -14,6 +14,7 @@ export interface BoardInfo {
 // 9 V is the voltage the NEMA17 kit was tested and calibrated at; 15 V is the
 // bring-up voltage recorded for the NEMA23 boards (firmware-c/NEMA23.md).
 const known: Record<string, BoardInfo> = {
+  ch32x035_ss8812t_nema17: { family: "nema17", label: "NEMA17", defaultVoltage: 9 },
   ch32x035_tmc2209_nema8: { family: "nema8", label: "NEMA8", defaultVoltage: 9 },
   rp2040_drv8825: { family: "nema17", label: "NEMA17", defaultVoltage: 9 },
   rp2040_drv8825_pd: { family: "nema17", label: "NEMA17", defaultVoltage: 9 },
