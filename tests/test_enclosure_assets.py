@@ -328,6 +328,43 @@ class EnclosureAssetsTest(unittest.TestCase):
             self.assertFalse(material_at(jst, -4.2, 7.75 + sign * 2.49))
             self.assertTrue(material_at(jst, -4.2, 7.75 + sign * 2.61))
 
+    def test_nema17_variant_2_cover(self):
+        directory = "assets/nema17-variant-2/"
+        root = ROOT / "dist" / directory
+        catalog = json.loads((root / "catalog.json").read_text())
+        self.assertEqual(catalog["board_revision"], "0.6.3")
+        part, = catalog["parts"]
+        links = Links((ROOT / "dist/assets.html").read_text()).urls
+        for kind in ("stl", "step"):
+            self.assertIn(directory + part[kind], links)
+            data = (root / part[kind]).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), catalog["sha256"][part[kind]])
+        self.assertEqual(data.count(b"MANIFOLD_SOLID_BREP("), 1)
+        stl = (root / part["stl"]).read_bytes()
+        faces = [[t[3:6], t[6:9], t[9:12]] for t in struct.iter_unpack("<12fH", stl[84:])]
+        for axis, bounds in enumerate([(-21, 21), (-21, 21), (0, 10.2)]):
+            values = [v[axis] for face in faces for v in face]
+            self.assertAlmostEqual(min(values), bounds[0], places=3)
+            self.assertAlmostEqual(max(values), bounds[1], places=3)
+
+        def heights(x, y):
+            # Undo the print rotation for XY. Z measures depth from the outer roof.
+            return {round(a[2], 3) for a, b, c in faces
+                    if abs(a[2] - b[2]) + abs(a[2] - c[2]) < 1e-5
+                    and face_crosses_xy([a, b, c], x, -y)}
+
+        for x in (-15.5, 15.5):
+            for y in (-15.5, 15.5):
+                self.assertEqual(heights(x, y), set())
+                self.assertEqual(heights(x + 2.2, y), {4.6, 10.2})
+        for point in [(0, 0), (-14.2, -8), (5.2, -0.6)]:
+            self.assertEqual(heights(*point), {0, 2})
+        # Check the rim, both USB sockets, PH header, shunt, buzzer and TVS.
+        for x, y, gap in [(0, 20, 0.25), (-6, 20, 3.7), (7, 20, 3.7),
+                          (20, -4.2, 6.05), (20, -11.67, 1.05), (-20, 2, 3.5),
+                          (5.9, -20, 2.6), (0, -20, 0.25), (-20, -8, 0.25)]:
+            self.assertEqual(heights(x, y), {0, round(10.2 - gap, 3)})
+
     def test_nema17_thin_roof_downloads(self):
         directory = "assets/nema17-thin-roof/"
         catalog = json.loads((ROOT / "dist" / directory / "catalog.json").read_text())

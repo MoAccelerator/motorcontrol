@@ -3,6 +3,7 @@ import {
   nema14EnclosureCatalog,
   nema17SingleShellCatalog,
   nema17ThinRoofCatalog,
+  nema17Variant2Catalog,
   nema23EnclosureCatalog,
   nema23RevSCatalog,
 } from "./enclosure-catalog";
@@ -124,6 +125,26 @@ function Nema17ThinRoofSection() {
       <ul aria-labelledby="nema17-thin-roof-heading" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
         {catalog.parts.map((part) => (
           <EnclosurePartRow key={part.id} part={part} root="assets/nema17-thin-roof/" idPrefix="nema17-thin-roof"
+            dimensions={`${catalog.footprint_mm.join(" × ")} × ${part.height_mm} mm.`} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Nema17Variant2Section() {
+  const catalog = nema17Variant2Catalog;
+  return (
+    <section aria-labelledby="nema17-variant-2-heading" className="mt-5">
+      <h2 id="nema17-variant-2-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA17 Variant 2
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        CH32X035 + SS8812T · PCB v{catalog.board_revision} · {catalog.mounting_pitch_mm} mm bolt pitch · Fit-test draft
+      </p>
+      <ul aria-labelledby="nema17-variant-2-heading" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow key={part.id} part={part} root="assets/nema17-variant-2/" idPrefix="nema17-variant-2"
             dimensions={`${catalog.footprint_mm.join(" × ")} × ${part.height_mm} mm.`} />
         ))}
       </ul>
@@ -366,6 +387,7 @@ export function AssetsPage() {
           </p>
           <Nema17SingleShellSection />
           <Nema17ThinRoofSection />
+          <Nema17Variant2Section />
           <Nema14EnclosureSection />
           <Nema23RevSSection />
           <Nema23EnclosureSection />

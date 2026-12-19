@@ -97,6 +97,30 @@ export const nema17SingleShellCatalog: EnclosureCatalog = {
   },
 };
 
+export const nema17Variant2Catalog: EnclosureCatalog = {
+  revision: "r1",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "0.6.3",
+  footprint_mm: [42, 42],
+  mounting_pitch_mm: 31,
+  parts: [
+    {
+      id: "plain-2mm",
+      title: "Variant 2 cover with 2 mm roof",
+      stl: "NEMA17-variant-2-2mm-roof.stl",
+      step: "NEMA17-variant-2-2mm-roof.step",
+      notes: "The rim sits 0.25 mm above the PCB with cutouts for the connectors, buzzer and power components. Print flat roof down.",
+      height_mm: 10.2,
+    },
+  ],
+  sha256: {
+    "NEMA17-variant-2-2mm-roof.stl":
+      "4832ccebaade9794d0495fd370547bb26e4deccc1070d4bfbf4d2d3a575e41ec",
+    "NEMA17-variant-2-2mm-roof.step":
+      "b4fd29434d40e2cb593a130561d191b22a62447c43258fff1f8cf8c6936d9602",
+  },
+};
+
 export const nema17ThinRoofCatalog: EnclosureCatalog = {
   revision: "r2",
   status: "Fit-test draft. Physical fit unverified.",
@@ -239,6 +263,7 @@ export const nema23EnclosureCatalog: EnclosureCatalog<readonly [number, number]>
 export const enclosureCatalogs = {
   "nema17-single-shell": nema17SingleShellCatalog,
   "nema17-thin-roof": nema17ThinRoofCatalog,
+  "nema17-variant-2": nema17Variant2Catalog,
   "nema14-enclosure": nema14EnclosureCatalog,
   "nema23-rev-s": nema23RevSCatalog,
   "nema23-enclosure": nema23EnclosureCatalog,
