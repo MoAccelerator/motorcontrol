@@ -85,6 +85,17 @@ function Nema17SingleShellSection() {
         <a className={linkClass} href={root + catalog.assembly_step} download>Download assembled STEP</a>
       </p>
       <ul aria-label="NEMA17 single-shell parts" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        <li className="px-4 py-3" id="nema17-r5-two-color">
+          <h3 className="text-sm font-semibold">Two-color R5 cover with LED light cones</h3>
+          <p className="mt-1 text-xs text-slate-600">
+            Bambu Lab H2S · 0.8 mm nozzle · 0.20 mm layers. Use black PLA in slot 1 and transparent PLA in slot 2
+            for the two roof and two side windows. The R3 spacer is available separately below.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+            <a className={linkClass} href={root + catalog.print_plate} download>3MF · Two-color R5 cover</a>
+            <a className={linkClass} href={root + "NEMA17-R5-Two-color.png"}>View exterior and light cones</a>
+          </div>
+        </li>
         {catalog.parts.map((part) => (
           <EnclosurePartRow key={part.id} part={part} root={root} idPrefix="nema17-single-shell"
             dimensions={`${(part.footprint_mm ?? catalog.footprint_mm).join(" × ")} × ${part.height_mm} mm.`} />

@@ -259,6 +259,23 @@ class EnclosureAssetsTest(unittest.TestCase):
         self.assertNotIn("nema17-flat-top-enclosure-heading", page)
         self.assertIn("nema17-single-shell-heading", page)
 
+    def test_nema17_two_color_project_download(self):
+        directory = "assets/nema17-single-shell/"
+        root = ROOT / "dist" / directory
+        catalog = json.loads((root / "catalog.json").read_text())
+        project = catalog["print_plate"]
+        self.assertIn(directory + project, Links((ROOT / "dist/assets.html").read_text()).urls)
+        with zipfile.ZipFile(root / project) as archive:
+            settings = json.loads(archive.read("Metadata/project_settings.config"))
+            self.assertEqual(settings["printer_model"], "Bambu Lab H2S")
+            self.assertEqual(settings["nozzle_diameter"], ["0.8"])
+            self.assertEqual(settings["filament_type"], ["PLA", "PLA"])
+            model = ET.fromstring(archive.read("Metadata/model_settings.config"))
+            # One assembled cover with independently assigned shell and light cones.
+            cover, = model.findall("object")
+            slots = [part.find("metadata[@key='extruder']").get("value") for part in cover.findall("part")]
+            self.assertEqual(slots, ["1", "2"])
+
     def test_nema17_single_shell_bolt_seats_and_round_side_ports(self):
         assets = ROOT / "dist/assets/nema17-single-shell"
         catalog = json.loads((assets / "catalog.json").read_text())
