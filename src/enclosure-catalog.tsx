@@ -56,7 +56,7 @@ export const nema14EnclosureCatalog: EnclosureCatalog = {
   },
 };
 
-// Exports from mechanical/nema17-flat-top-enclosure/build-cad.py (CadQuery).
+// Base STL and STEP exports from mechanical/nema17-flat-top-enclosure/build-cad.py.
 export const nema17SingleShellCatalog: EnclosureCatalog = {
   revision: "r5",
   status: "Fit-test draft. Physical fit unverified.",
@@ -64,6 +64,7 @@ export const nema17SingleShellCatalog: EnclosureCatalog = {
   footprint_mm: [45.3, 46.32],
   mounting_pitch_mm: 31,
   assembly_step: "tscircuit-nema17-single-shell-assembly-r5.step",
+  print_plate: "NEMA17-R5-Two-color-H2S-0.8mm-PLA.3mf",
   parts: [
     {
       id: "top",
@@ -84,6 +85,8 @@ export const nema17SingleShellCatalog: EnclosureCatalog = {
     },
   ],
   sha256: {
+    "NEMA17-R5-Two-color-H2S-0.8mm-PLA.3mf":
+      "f9955a7b7cf875fcc783b41119990a6a6a4bf9cd6793292cc57c6143cd77a90d",
     "tscircuit-nema17-single-shell-assembly-r5.step":
       "79d40c787b00158bd6842f146bdd35d24fd70745922e14ebaa6136be0247287e",
     "tscircuit-nema17-single-shell-cover-r5.step":

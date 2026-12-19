@@ -8,6 +8,7 @@
   ],
   "mounting_pitch_mm": 31,
   "assembly_step": "tscircuit-nema17-single-shell-assembly-r5.step",
+  "print_plate": "NEMA17-R5-Two-color-H2S-0.8mm-PLA.3mf",
   "parts": [
     {
       "id": "top",
@@ -31,6 +32,7 @@
     }
   ],
   "sha256": {
+    "NEMA17-R5-Two-color-H2S-0.8mm-PLA.3mf": "f9955a7b7cf875fcc783b41119990a6a6a4bf9cd6793292cc57c6143cd77a90d",
     "tscircuit-nema17-single-shell-assembly-r5.step": "79d40c787b00158bd6842f146bdd35d24fd70745922e14ebaa6136be0247287e",
     "tscircuit-nema17-single-shell-cover-r5.step": "8404c0408c960723581caaa853bc36f6367b13d951e70c22c307ed6387e22d22",
     "tscircuit-nema17-single-shell-cover-r5.stl": "3d357a910a1d7a07aff4e54ab6e860ae319ca19de256adb93c3b688eed18c754",
