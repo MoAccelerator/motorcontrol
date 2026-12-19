@@ -2,7 +2,11 @@ import { boardInfo, motorVoltage, type BoardInfo } from "./boards";
 import { validKeys, type KeyScheme } from "./keys";
 import { isCh32Port, type Ack, type Capabilities, type PortLike, type Telemetry } from "./protocol";
 
-export type ControlMode = "jog" | "step" | "spin";
+export type ControlMode = "jog" | "step" | "spin" | "tracking";
+export interface TrackingConfig {
+  kp: number; ki: number; kd: number;
+  speed_sps: number; acceleration_sps2: number;
+}
 
 export interface MotorSettings {
   displayName?: string;
@@ -99,6 +103,10 @@ export class MotorDevice {
   temperatures: { t: number; v: number }[] = [];
   currents: CurrentPoint[] = [];
 
+  tracking: "starting" | "active" | null = null;
+  trackingOffset = 0;
+  private trackingOrigin = 0;
+  private sendingTarget = false;
   private desired = 0;
   private sent: string | null = null;
   private pumping = false;
@@ -152,10 +160,11 @@ export class MotorDevice {
     return Math.max(1, Math.floor(Math.min(240, fromBoard)));
   }
 
-  get state(): "connecting" | "unplugged" | "restarting" | "powering" | "moving" | "slowing" | "holding" | "ready" {
+  get state(): "connecting" | "unplugged" | "restarting" | "powering" | "moving" | "slowing" | "holding" | "tracking" | "ready" {
     if (this.lost) return this.host.now() < this.restartingUntil ? "restarting" : "unplugged";
     if (!this.last || !this.live) return "connecting";
     if (this.powering) return "powering";
+    if (this.last.motion_mode === "tracking") return "tracking";
     if (this.last.motion_mode === "braking") return "slowing";
     if (this.last.motor_holding) return "holding";
     if (this.last.motor_enabled) return "moving";
@@ -317,6 +326,11 @@ export class MotorDevice {
 
   /** The board stopped by itself while this page thought it was moving. */
   private noticeStop(d: Telemetry): void {
+    if (this.tracking === "active" && d.motion_mode !== "tracking") {
+      this.resetMotion();
+      this.fail(d.stop_reason || "Tracking stopped.");
+      return;
+    }
     if (this.pumping || (!this.sent && !this.moveActive)) return;
     if (d.motor_enabled && !d.motor_holding) return;
     if (this.moveActive && !d.stop_reason) return; // completion frame follows the status reply
@@ -469,6 +483,9 @@ export class MotorDevice {
 
   private resetMotion(): void {
     this.motionGeneration++;
+    this.tracking = null;
+    this.sendingTarget = false;
+    this.trackingOffset = 0;
     this.desired = 0;
     this.sent = null;
     this.moveActive = false;
@@ -486,7 +503,7 @@ export class MotorDevice {
       if (!saved || typeof saved !== "object") return;
       // Keys handed out before the identity arrived survive a save without any.
       const s: MotorSettings = { ...defaultSettings, keys: this.settings.keys, keysAuto: this.settings.keysAuto, ...saved };
-      if (!["jog", "step", "spin"].includes(s.mode)) s.mode = defaultSettings.mode;
+      if (!["jog", "step", "spin"].includes(s.mode) && !(s.mode === "tracking" && this.caps.tracking_supported)) s.mode = defaultSettings.mode;
       if (!(s.rampSeconds > 0)) s.rampSeconds = defaultSettings.rampSeconds;
       s.keys = validKeys(s.keys);
       this.settings = s;
@@ -497,7 +514,9 @@ export class MotorDevice {
     const previous = this.settings;
     this.settings = { ...previous, ...patch };
     try { if (this.id) this.host.storage?.setItem(this.storageKey, JSON.stringify(this.settings)); } catch { /* private mode */ }
-    if (patch.mode !== undefined && patch.mode !== previous.mode && this.desired) void this.stop();
+    if (patch.mode !== undefined && patch.mode !== previous.mode &&
+        (this.desired || this.tracking || patch.mode === "tracking")) void this.stop();
+    else if (this.tracking && patch.reverse !== undefined && patch.reverse !== previous.reverse) void this.stop();
     else if (patch.hold === false && this.last?.motor_holding) void this.stop();
     else if (this.desired) void this.pump(); // retarget a running jog or spin
     this.host.changed();
@@ -628,6 +647,62 @@ export class MotorDevice {
     } finally {
       this.pumping = false;
       this.host.changed();
+    }
+  }
+
+  /** Start at the reported position. UI targets are offsets from that origin. */
+  async startTracking(config: TrackingConfig): Promise<void> {
+    if (!this.caps.tracking_supported || this.settings.mode !== "tracking" ||
+        this.tracking || this.pumping || this.moveActive || !this.resting) return;
+    const generation = ++this.motionGeneration;
+    this.tracking = "starting";
+    this.host.changed();
+    try {
+      await this.prepare();
+      if (this.motionGeneration !== generation) return;
+      const origin = this.last?.position_full_steps;
+      if (typeof origin !== "number" || !Number.isInteger(origin * 4)) throw Error("No valid motor position.");
+      await this.send("heartbeat", {}, false);
+      if (this.motionGeneration !== generation) return;
+      await this.send("start", { ...config, mode: "tracking", target_full_steps: origin });
+      if (this.motionGeneration !== generation) return;
+      this.trackingOrigin = origin;
+      this.trackingOffset = 0;
+      this.tracking = "active";
+      this.error = null;
+    } catch (error) {
+      if (this.motionGeneration === generation) {
+        await this.stop();
+        this.fail((error as Error).message);
+      }
+    } finally { this.host.changed(); }
+  }
+
+  /** At most one unacknowledged update. Replace stale slider samples. */
+  async setTrackingOffset(offset: number): Promise<void> {
+    if (this.tracking !== "active" || !Number.isInteger(offset * 4) ||
+        Math.abs(offset) > this.stepsPerRevolution) return;
+    this.trackingOffset = offset;
+    this.host.changed();
+    if (this.sendingTarget) return;
+    const generation = this.motionGeneration;
+    this.sendingTarget = true;
+    try {
+      let sent;
+      do {
+        const blocked = this.blockedReason();
+        if (blocked) throw Error(blocked);
+        sent = this.trackingOffset;
+        const position = this.trackingOrigin + sent * (this.settings.reverse ? -1 : 1);
+        await this.send("track", { target_full_steps: position });
+      } while (this.motionGeneration === generation && sent !== this.trackingOffset);
+    } catch (error) {
+      if (this.motionGeneration === generation) {
+        await this.stop();
+        this.fail((error as Error).message);
+      }
+    } finally {
+      if (this.motionGeneration === generation) this.sendingTarget = false;
     }
   }
 

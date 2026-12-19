@@ -342,7 +342,7 @@ a { color: var(--blue); text-underline-offset: .2em; }
   font-weight: 600;
 }
 .modeTabs button:first-child { margin-left: 0; border-radius: .45rem 0 0 .45rem; }
-.modeTabs button:nth-child(3) { border-radius: 0 .45rem .45rem 0; }
+.modeTabs button:last-of-type { border-radius: 0 .45rem .45rem 0; }
 .modeTabs button[aria-pressed="true"] { position: relative; border-color: var(--blue); background: var(--blue-wash); color: var(--blue-dark); }
 .modeHint { margin-left: .8rem; color: var(--muted); font-size: .85rem; }
 
@@ -467,7 +467,7 @@ a { color: var(--blue); text-underline-offset: .2em; }
   .howTo { flex-direction: column; align-items: stretch; gap: .8rem; }
   .howToThumb { width: 100%; }
   .howToText { padding: 0 .3rem .3rem; }
-  .motor { grid-template-columns: 1fr; gap: 1.1rem; padding: 1.1rem; }
+  .motor { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; padding: 1.1rem; }
   .motor > .preview { width: 9rem; margin: 0 auto; }
   .modeHint { display: none; }
   .arrow { height: 5.5rem; }
@@ -479,4 +479,29 @@ a { color: var(--blue); text-underline-offset: .2em; }
 }
 @media (prefers-reduced-motion: reduce) {
   .previewShaft, .arrow { transition: none; }
+}
+
+.trackingControls fieldset {
+  min-width: 0; margin: 0; border: 0; padding: 0; display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .55rem;
+}
+.trackingControls fieldset label { font-size: .82rem; color: var(--muted); }
+.trackingControls input[type="number"] {
+  width: 100%; padding: .5rem; margin-top: .3rem; border-radius: .45rem;
+  border: 1px solid var(--line); font-size: .95rem; color: var(--ink);
+}
+.trackingControls small { color: var(--muted); line-height: 1.5; }
+.trackingActions { display: flex; gap: .6rem; }
+.trackingActions button { padding: .7rem; }
+.trackingActions button[type="submit"] {
+  flex: 1; border: 0; background: var(--blue); color: white; font-weight: 600; border-radius: .7rem;
+}
+.trackingActions button[type="submit"]:disabled { background: var(--blue-wash); color: var(--blue-dark); }
+@media (max-width: 40rem) {
+  .motor:has(.trackingControls) .motorHead { flex-wrap: wrap; }
+  .motor:has(.trackingControls) .motorHead > div:first-child { flex-basis: 100%; }
+  .motor:has(.trackingControls) .motorHead h2 { white-space: normal; overflow-wrap: anywhere; }
+  .trackingControls fieldset { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .trackingControls fieldset label { grid-column: span 2; min-width: 0; }
+  .trackingControls fieldset label:nth-last-child(-n+2) { grid-column: span 3; }
 }

@@ -19,6 +19,7 @@ interface SimOptions {
   /** Reports like the PD-sensing boards: `power_error` is a status line and
    *  `pd_fault_kind` says whether the supply has actually failed. */
   sense?: boolean;
+  tracking?: boolean;
 }
 
 const current = { nema17: "1.0.17", nema23: "1.0.18" };
@@ -39,7 +40,11 @@ export class SimPort implements PortLike {
   private target = 0; // signed full steps/sec, wanted
   private acceleration = 500; // full steps/sec²
   private remaining: number | null = null; // full steps left in a finite move
-  private mode: "stopped" | "continuous" | "braking" | "steps" = "stopped";
+  private goal = 0;
+  private gains = { kp: 0, ki: 0, kd: 0, limit: 0 };
+  private integral = 0;
+  private atRest = 0;
+  private mode: "tracking" | "stopped" | "continuous" | "braking" | "steps" = "stopped";
   private enabled = false;
   private holding = false;
   private holdAfter = false;
@@ -139,13 +144,30 @@ export class SimPort implements PortLike {
       this.powerFault = `No ${this.voltage} V contract from the USB-C supply`;
       this.telemetry();
     }
-    if (this.enabled && now - this.lastHeartbeat > 1500) {
+    if ((this.enabled || this.mode === "tracking") && now - this.lastHeartbeat > 1500) {
       this.halt("Browser heartbeat lost");
       this.telemetry();
     }
     const working = this.enabled;
     this.temperature += ((working ? (this.holding ? 38 : 46) : this.options.hot ? 63 : 27) - this.temperature) * dt * 0.04;
     if (this.mode === "stopped") return;
+    if (this.mode === "tracking") {
+      const error = this.goal - this.position;
+      if (Math.abs(error) < 0.125) {
+        this.position = this.goal;
+        this.speed = this.integral = 0;
+        if (!this.atRest) this.atRest = now;
+        this.holding = this.enabled = this.enabled && now - this.atRest < 2000;
+        return;
+      }
+      this.atRest = 0;
+      this.enabled = true;
+      this.holding = false;
+      const { kp, ki, kd, limit } = this.gains;
+      this.integral = Math.max(-limit / 4, Math.min(limit / 4, this.integral + error * dt * ki));
+      const desired = error * kp + this.integral - kd * this.speed;
+      this.target = Math.max(-limit, Math.min(limit, desired));
+    }
     if (this.mode === "steps" && this.remaining !== null) {
       // Start slowing once the remaining distance equals the stopping distance.
       const stopping = (this.speed * this.speed) / (2 * this.acceleration);
@@ -163,6 +185,8 @@ export class SimPort implements PortLike {
       }
       this.remaining -= Math.abs(moved);
     }
+    if (this.mode === "tracking" && (this.goal - this.position) * (this.goal - this.position - moved) <= 0)
+      moved = this.goal - this.position;
     this.position += moved;
     if (this.mode === "braking" && Math.abs(this.speed) < 1) {
       this.position = Math.round(this.position * this.factor) / this.factor;
@@ -180,7 +204,23 @@ export class SimPort implements PortLike {
     const speed = () => (Number(c.speed_sps) / ({ full: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16 }[c.resolution as string] ?? 1));
     if (cmd === "status") this.telemetry();
     else if (cmd === "stop") this.halt("Stopped by user");
-    else if (cmd === "jog" || cmd === "start") {
+    else if (cmd === "track" || (cmd === "start" && c.mode === "tracking")) {
+      if (!this.options.tracking || !this.powerReady || this.temperature >= 60 ||
+          Date.now() - this.lastHeartbeat > 1500) error = "Tracking unavailable";
+      else if (!Number.isInteger(c.target_full_steps * 4)) error = "Expected quarter steps";
+      else if (cmd === "track" && this.mode !== "tracking") error = "Tracking is not active";
+      else {
+        if (cmd === "start") {
+          this.mode = "tracking";
+          this.remaining = null;
+          this.stopReason = "";
+          this.integral = this.speed = this.atRest = 0;
+          this.gains = { kp: c.kp, ki: c.ki, kd: c.kd, limit: c.speed_sps };
+          this.acceleration = c.acceleration_sps2;
+        }
+        this.goal = c.target_full_steps;
+      }
+    } else if (cmd === "jog" || cmd === "start") {
       if (!this.powerReady) error = "Motor power is not ready";
       else if (this.temperature >= 75) error = "Thermal shutdown";
       else if (!(Number(c.speed_sps) > 0) || ![1, -1].includes(c.direction)) error = "Invalid motion request";
@@ -252,7 +292,8 @@ export class SimPort implements PortLike {
       driver_fault_asserted: false, restarting: false,
       motor_enabled: this.enabled, motor_holding: this.holding, motion_mode: this.mode === "steps" ? "steps" : this.mode,
       stop_reason: this.stopReason, step_resolution: this.resolution,
-      position_full_steps: Math.round(this.position * 16) / 16,
+      position_full_steps: this.mode === "tracking" ? Math.round(this.position * 4) / 4 : Math.round(this.position * 16) / 16,
+      target_full_steps: this.mode === "tracking" ? this.goal : null,
       profile_speed_sps: Math.abs(this.speed) * this.factor,
       acceleration_sps2: Math.round(this.acceleration * this.factor * 100) / 100,
       winding_current_a: this.windings(), current_a: Math.hypot(...this.windings()), current_available: true,
@@ -266,6 +307,7 @@ export class SimPort implements PortLike {
         full_steps_per_revolution: 200, min_speed_sps: 0.01, max_speed_sps: null, max_steps: 100000,
         start_below_c: 60, shutdown_c: 75, heartbeat_timeout_ms: 1500, fixed_ramp_ms: 400,
         acceleration_supported: true, min_acceleration_sps2: 10, max_acceleration_sps2: 1000,
+        tracking_supported: !!o.tracking,
         jog_update_supported: true, deceleration_supported: true, hold_position_supported: true,
         pd_voltages: nema23 ? [5, 9, 12, 15, 20, 28] : [5, 9, 12, 15, 20],
         pd_settle_ms: nema23 ? 0 : 2000,
@@ -294,7 +336,7 @@ export class SimSerial implements SerialLike {
       return new SimPort({
         frame, name: `${frame === "nema23" ? "NEMA23" : "NEMA17"} motor${n > 1 ? " " + n : ""}`,
         serial: "51m" + String(index + 1).padStart(13, "0"),
-        old: flags.includes("old"), nopd: flags.includes("nopd"), hot: flags.includes("hot"), sense: flags.includes("sense"),
+        tracking: flags.includes("tracking"), old: flags.includes("old"), nopd: flags.includes("nopd"), hot: flags.includes("hot"), sense: flags.includes("sense"),
       }, this);
     });
   }
@@ -324,6 +366,7 @@ export class SimSerial implements SerialLike {
     const n = count(frame) + 1;
     const port = new SimPort({
       frame, name: `Simulated ${frame === "nema23" ? "NEMA23" : "NEMA17"}${n > 1 ? " " + n : ""}`,
+      tracking: frame === "nema17",
       serial: `simulated-${frame}-${n}`, old: false, nopd: false, hot: false,
     }, this);
     port.simulated = true;

@@ -13,6 +13,7 @@ export interface Capabilities {
   acceleration_supported?: boolean;
   min_acceleration_sps2?: number;
   max_acceleration_sps2?: number;
+  tracking_supported?: boolean;
   jog_update_supported?: boolean;
   deceleration_supported?: boolean;
   hold_position_supported?: boolean;
@@ -55,6 +56,7 @@ export interface Telemetry {
   motor_holding?: boolean;
   motion_mode?: string;
   stop_reason?: string;
+  target_full_steps?: number | null;
   position_full_steps?: number;
   profile_speed_sps?: number;
   step_resolution?: string;

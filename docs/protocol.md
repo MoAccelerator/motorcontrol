@@ -8,12 +8,13 @@ Newline-delimited JSON at 115200 baud. Protocol version remains **3**; the new c
 | `status` | `id` | Emit telemetry, then acknowledgement |
 | `stop` | `id` | Release motor coils |
 | `start` | `id`, `mode`, `resolution`, `direction`, `speed_sps`, optional `steps` | Start explicit motion after safety checks |
+| `track` | `id`, `target_full_steps` | Replace the target during [position tracking](#position-tracking) |
 | `set_threshold` | `id`, `threshold_c` | Persist alarm threshold while stopped |
 | `beep` | `id` | Play a 600 ms test tone on the board buzzer |
 | `identify` | `id` | Blink the status LED when `capabilities.identify_led_supported` is true |
 | `set_device_name` | `id`, `name` | Persist USB name while stopped; acknowledge before reset after 750 ms |
 
-`mode` is `steps` or `continuous`; `direction` is `1` or `-1`. Counts and speed use the selected resolution. A supported resolution is a key in `capabilities.resolutions`; its value is the number of increments per full motor step. For example `quarter: 4` means four increments per full step, only when supported by the connected driver.
+For ordinary motion, `mode` is `steps` or `continuous`; `direction` is `1` or `-1`. Counts and speed use the selected resolution. A supported resolution is a key in `capabilities.resolutions`; its value is the number of increments per full motor step. For example `quarter: 4` means four increments per full step, only when supported by the connected driver.
 
 ```json
 {"id":1,"cmd":"start","mode":"steps","resolution":"half","direction":1,"speed_sps":40,"steps":200}
@@ -235,3 +236,33 @@ On the gantry page, Set minimum here / Set maximum here immediately apply the
 current axis position. Setting the first end leaves the opposite custom end
 open; setting the second end preserves the first. Existing homed bounds still
 apply. Stop both axes before capturing either position.
+
+## Position tracking
+
+The [CH32X035 and SS8812T NEMA17](../firmware-c/nema17-ss8812t) advertises `capabilities.tracking_supported`. Check that flag before using this mode. The dashboard offers **Tracking** on a supporting board and on the simulated NEMA17. Set the gains and limits before starting. The slider starts at zero relative to the current step count. Stop before changing gains.
+
+Use a stopped motor with verified motor power and a fresh heartbeat. Keep sending heartbeats throughout tracking, including while idle. The example assumes the current position is zero. Send one JSON object per line and check the matching acknowledgement before sending the next target.
+
+```jsonl
+{"cmd":"heartbeat"}
+{"cmd":"start","id":21,"mode":"tracking","target_full_steps":0,"kp":16,"ki":0,"kd":0.08,"speed_sps":150,"acceleration_sps2":1200}
+{"cmd":"track","id":22,"target_full_steps":12.5}
+{"cmd":"track","id":23,"target_full_steps":14.75}
+{"cmd":"track","id":24,"target_full_steps":-2.25}
+{"cmd":"stop","id":25}
+```
+
+| Field | Accepted values | Default |
+| --- | --- | --- |
+| `target_full_steps` | Absolute step counter from −100000 to 100000, multiples of 0.25 | Required |
+| `kp` | 0.1–64 per second | 16 |
+| `ki` | 0–64 per second squared | 0 |
+| `kd` | 0–1, dimensionless | 0.08 |
+| `speed_sps` | 1–200 full steps/s | 150 |
+| `acceleration_sps2` | 10–4000 full steps/s², whole numbers | 1200 |
+
+Use plain decimal numbers with at most three fractional digits. The start command sets gains and motion limits for one session. Each `track` replaces the pending target and keeps the velocity ramp. The acknowledgement means the target was accepted. Telemetry reports `motion_mode: "tracking"`, `target_full_steps` and `position_full_steps`. The latter counts commanded quarter steps. There is no encoder feedback or missed-step correction.
+
+The nominal 1 ms loop computes velocity from step error, a bounded integral and a filtered derivative of the generated steps. The integral defaults to zero. Braking and acceleration limits apply through reversals, so the motor may continue briefly in the old direction. Targets are software coordinates and do not establish physical travel limits.
+
+At the goal the driver holds for two seconds, then releases the coils while staying in tracking mode. A different target wakes it. Stop, heartbeat expiry (1.5 s), USB loss, power loss, a driver fault or thermal shutdown ends the session. Subsequent updates cannot restart it. The host must stop on loss of its position source.

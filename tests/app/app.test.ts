@@ -563,3 +563,46 @@ test("ramp, microstepping, coil currents and the status light follow the motor",
   assert.deepEqual(errors(), []);
   await stop();
 });
+
+const tracking = { kp: 16, ki: 0, kd: 0.08, speed_sps: 150, acceleration_sps2: 1200 };
+
+test("tracking starts at rest, coalesces updates, reverses and cancels pending motion", async (t) => {
+  const b = await connect("nema17:tracking");
+  t.after(b.stop);
+  const d = b.device();
+  d.updateSettings({mode: "tracking"});
+  const first = d.startTracking(tracking);
+  await until(() => d.powering);
+  await d.stop();
+  await first;
+  assert.equal(d.tracking, null);
+  assert.equal(d.last?.motion_mode, "stopped");
+  await d.startTracking(tracking);
+  assert.equal(d.tracking, "active");
+  const sent: unknown[] = [];
+  const original = d.send.bind(d);
+  d.send = async (cmd, fields, ack) => {
+    if (cmd === "track") sent.push(fields?.target_full_steps);
+    return original(cmd, fields, ack);
+  };
+  await Promise.all([1, 20, 30, 40.25].map((n) => d.setTrackingOffset(n)));
+  assert.deepEqual(sent, [1, 40.25]);
+  await until(() => d.last?.position_full_steps === 40.25);
+  await d.setTrackingOffset(-5.5);
+  await until(() => d.last?.position_full_steps === -5.5);
+  await Promise.all([d.setTrackingOffset(10), d.setTrackingOffset(45), d.stop()]);
+  assert.equal(d.tracking, null);
+  assert.equal(d.last?.motion_mode, "stopped");
+  assert.equal(sent.at(-1), 10);
+  assert.deepEqual(b.errors(), []);
+});
+
+test("tracking requires the advertised capability", async (t) => {
+  const b = await connect("nema17");
+  t.after(b.stop);
+  const d = b.device();
+  d.updateSettings({mode: "tracking"});
+  await d.startTracking(tracking);
+  assert.equal(d.tracking, null);
+  assert.equal(d.powering, false);
+});

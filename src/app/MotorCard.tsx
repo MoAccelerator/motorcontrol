@@ -12,11 +12,12 @@ const modes: { id: ControlMode; title: string; hint: string }[] = [
   { id: "jog", title: "Jog", hint: "Hold to move" },
   { id: "step", title: "Step", hint: "A set distance per press" },
   { id: "spin", title: "Spin", hint: "Runs until you stop it" },
+  { id: "tracking", title: "Tracking", hint: "Follow live position targets" },
 ];
 
 const stateText: Record<MotorDevice["state"], string> = {
   connecting: "Connecting…", unplugged: "Unplugged", restarting: "Restarting…", powering: "Powering up…",
-  moving: "Moving", slowing: "Slowing", holding: "Holding", ready: "Ready",
+  tracking: "Tracking", moving: "Moving", slowing: "Slowing", holding: "Holding", ready: "Ready",
 };
 
 const arrowTurns: Record<string, number> = { ArrowRight: 0, ArrowDown: 90, ArrowLeft: 180, ArrowUp: 270 };
@@ -305,6 +306,55 @@ const distances = [
   { steps: 200, label: "1 turn" },
 ];
 
+const trackingFields = [
+  ["kp", "Kp", 16, 0.1, 64, 0.001],
+  ["ki", "Ki", 0, 0, 64, 0.001],
+  ["kd", "Kd", 0.08, 0, 1, 0.001],
+  ["speed_sps", "Steps/s", 150, 1, 200, 1],
+  ["acceleration_sps2", "Steps/s²", 1200, 10, 4000, 1],
+] as const;
+
+function TrackingControls({ device }: { device: MotorDevice }) {
+  const active = device.tracking === "active";
+  const busy = !!device.tracking;
+  const turns = device.stepsPerRevolution;
+  return (
+    <form className="motorOptions trackingControls" onSubmit={(event) => {
+      event.preventDefault();
+      if (busy) return;
+      const data = new FormData(event.currentTarget);
+      const value = (key: string) => Number(data.get(key));
+      void device.startTracking({
+        kp: value("kp"), ki: value("ki"), kd: value("kd"),
+        speed_sps: value("speed_sps"), acceleration_sps2: value("acceleration_sps2"),
+      });
+    }}>
+      <fieldset disabled={busy}>
+        {trackingFields.map(([key, label, initial, min, max, step]) => (
+          <label key={key}>{label}
+            <input required type="number" name={key} defaultValue={initial} min={min} max={max} step={step} />
+          </label>
+        ))}
+      </fieldset>
+      <label className="option">
+        <span className="optionLabel">Target</span>
+        <input type="range" min={-turns} max={turns} step={0.25} disabled={!active || !device.live}
+          value={active ? device.trackingOffset : 0} aria-label="Target offset in full steps"
+          onChange={(event) => void device.setTrackingOffset(Number(event.target.value))} />
+        <output>{active ? device.trackingOffset : 0} steps</output>
+      </label>
+      <div className="trackingActions">
+        <button type="submit" disabled={!device.live || busy || !device.resting}>
+          {active ? "Tracking" : busy ? "Starting…" : "Start tracking"}
+        </button>
+        <button type="button" className="stop" disabled={!device.live} onClick={() => void device.stop()}>Stop</button>
+      </div>
+      <small>Zero is the step count at start. The slider spans one turn each way.
+        Position is estimated from pulses. The motor releases after 2 seconds at rest.</small>
+    </form>
+  );
+}
+
 export function MotorCard({ device, store, onFirmware }: {
   device: MotorDevice; store: MotorStore;
   onFirmware(event: React.MouseEvent<HTMLAnchorElement>): void;
@@ -343,13 +393,14 @@ export function MotorCard({ device, store, onFirmware }: {
         {issue ? <p className="motorIssue" role="alert">{issue}</p> : null}
 
         <div className="modeTabs" role="group" aria-label={`Control for ${device.name}`}>
-          {modes.map((mode) => (
+          {modes.filter((m) => m.id !== "tracking" || device.caps.tracking_supported).map((mode) => (
             <button key={mode.id} type="button" aria-pressed={s.mode === mode.id} title={mode.hint}
               onClick={() => device.updateSettings({ mode: mode.id })}>{mode.title}</button>
           ))}
           <span className="modeHint">{modes.find((mode) => mode.id === s.mode)!.hint}</span>
         </div>
 
+        {s.mode === "tracking" && device.caps.tracking_supported ? <TrackingControls device={device} /> : <>
         <div className="arrows">
           <ArrowButton device={device} direction={-1} disabled={arrowsOff} cap={caps[0]} />
           <button type="button" className="stop" disabled={!usable} onClick={() => void device.stop()}>Stop</button>
@@ -393,6 +444,7 @@ export function MotorCard({ device, store, onFirmware }: {
             Hold position when stopped
           </label>
         </div>
+        </>}
       </div>
 
       <div className="motorCharts">
