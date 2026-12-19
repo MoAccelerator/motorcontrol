@@ -1,0 +1,24 @@
+{
+  "revision": "r1",
+  "status": "Fit-test draft. Physical fit unverified.",
+  "board_revision": "0.6.3",
+  "footprint_mm": [
+    42,
+    42
+  ],
+  "mounting_pitch_mm": 31,
+  "parts": [
+    {
+      "id": "plain-2mm",
+      "title": "Variant 2 cover with 2 mm roof",
+      "stl": "NEMA17-variant-2-2mm-roof.stl",
+      "step": "NEMA17-variant-2-2mm-roof.step",
+      "notes": "The rim sits 0.25 mm above the PCB with cutouts for the connectors, buzzer and power components. Print flat roof down.",
+      "height_mm": 10.2
+    }
+  ],
+  "sha256": {
+    "NEMA17-variant-2-2mm-roof.stl": "4832ccebaade9794d0495fd370547bb26e4deccc1070d4bfbf4d2d3a575e41ec",
+    "NEMA17-variant-2-2mm-roof.step": "b4fd29434d40e2cb593a130561d191b22a62447c43258fff1f8cf8c6936d9602"
+  }
+}
